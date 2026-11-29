@@ -1,4 +1,4 @@
-# kwin-tabgroups
+# kwin-tabs-and-tiling
 
 Window **tab groups** and **tiling** for KDE Plasma 6 on Wayland (Kubuntu and friends).
 
