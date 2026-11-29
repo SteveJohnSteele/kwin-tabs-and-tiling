@@ -1,0 +1,421 @@
+"""Qt side: tab bar windows, drop-indicator overlay, D-Bus service, tray icon.
+
+On Wayland a client cannot position its own top-level windows. The bars and the
+overlay are therefore ordinary frameless Qt windows that the KWin bridge script
+finds (by title) and places. The app only decides what they show.
+"""
+from __future__ import annotations
+
+import json
+import signal
+import sys
+import traceback
+
+from PySide6.QtCore import ClassInfo, QObject, QPointF, QRectF, Qt, QTimer, Slot
+from PySide6.QtDBus import QDBusConnection
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QGuiApplication, QIcon, QPainter, QPainterPath, QPen, QPolygonF
+from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon, QWidget
+
+from .controller import Controller
+from .kwinrc import kwinrc_path, read_settings
+from .style import Style, parse_style
+
+SERVICE = "org.kwintabgroups.App"
+IFACE = "org.kwintabgroups.App"
+DETACH_PAD = 14  # how far outside the bar the pointer must go to release a tab
+MOVE_SLOP = 4
+
+
+class BarWindow(QWidget):
+    """One tab bar per group. Title `tabgroups-bar:<gid>` is how the script finds it."""
+
+    def __init__(self, gid: int, ctrl: Controller) -> None:
+        super().__init__(None, Qt.Window | Qt.FramelessWindowHint | Qt.WindowDoesNotAcceptFocus)
+        self.gid, self.ctrl = gid, ctrl
+        self.setWindowTitle(f"tabgroups-bar:{gid}")
+        self.look = Style()
+        self.setFixedHeight(self.look.bar_height)
+        self.resize(480, self.look.bar_height)
+        self.setMouseTracking(True)
+        self.tabs: list[tuple[str, str, str]] = []  # (window id, caption, resource class)
+        self.active: str | None = None
+        self.hover = -1
+        self._press: str | None = None
+        self._moved = False
+        self._detached = False
+        self._press_x = 0.0
+        self._cur_x = 0.0
+
+    def set_style(self, style: Style) -> None:
+        self.look = style
+        self.setFixedHeight(style.bar_height)
+        self.resize(self.width(), style.bar_height)
+        self.update()
+
+    def set_tabs(self, tabs, active) -> None:
+        self.tabs, self.active = list(tabs), active
+        self.update()
+
+    # ---- geometry helpers ------------------------------------------------
+    def _tab_w(self) -> float:
+        return min(self.look.max_tab_width, self.width() / max(1, len(self.tabs)))
+
+    def _index_at(self, x: float) -> int:
+        if not self.tabs:
+            return -1
+        i = int(x // self._tab_w())          # spacing is drawn inside each slot, so slots tile the bar
+        return i if 0 <= i < len(self.tabs) else -1
+
+    # ---- painting -----------------------------------------------------------
+    def paintEvent(self, _event) -> None:
+        st = self.look
+        h = st.bar_height
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        pal = self.palette()
+
+        def col(hexv, fallback):
+            return QColor(hexv) if hexv else fallback
+
+        win = pal.window().color()
+        p.fillRect(self.rect(), col(st.bar_background, win.darker(112)))
+        font = QFont(self.font())
+        if st.font_size:
+            font.setPointSize(st.font_size)
+        tw = self._tab_w()
+        # The tab being dragged is painted last, so it is on top of every other tab, icon and text.
+        order = [i for i, t in enumerate(self.tabs) if not (self._press == t[0] and self._moved)]
+        order += [i for i, t in enumerate(self.tabs) if self._press == t[0] and self._moved]
+        for i in order:
+            wid, caption, rclass = self.tabs[i]
+            slot = QRectF(i * tw, 0, tw, h)
+            is_active = wid == self.active
+            dragging = self._press == wid and self._moved
+            if dragging:
+                slot.moveLeft(max(0.0, min(self.width() - tw, self._cur_x - tw / 2)))
+            r = slot.adjusted(st.tab_spacing / 2, 0, -st.tab_spacing / 2, 0)
+            if dragging:
+                fill = col(st.tab_active_background, win)      # opaque, so nothing shows through it
+                fill.setAlpha(255)
+            elif is_active:
+                fill = col(st.tab_active_background, win)
+            elif i == self.hover:
+                fill = col(st.tab_hover_background, win.darker(104))
+            else:
+                fill = col(st.tab_inactive_background, QColor(0, 0, 0, 0))
+            if fill.alpha() > 0:
+                p.setPen(Qt.NoPen)
+                p.setBrush(fill)
+                p.drawPath(self._shape(r, st))
+            accent = col(st.accent_color, pal.highlight().color())
+            if is_active and st.accent_position != 2:
+                p.save()
+                p.setClipPath(self._shape(r, st))        # the accent follows the tab's rounded corners
+                if st.accent_position == 3:              # around: along the top and both sides
+                    p.setBrush(Qt.NoBrush)
+                    p.setPen(QPen(accent, st.accent_thickness * 2, Qt.SolidLine, Qt.FlatCap, Qt.RoundJoin))
+                    p.drawPath(self._outline(r, st))
+                else:
+                    y = 0 if st.accent_position == 0 else h - st.accent_thickness
+                    p.fillRect(QRectF(r.x(), y, r.width(), st.accent_thickness), accent)
+                p.restore()
+            font.setBold(is_active and st.bold_active)
+            p.setFont(font)
+            fm = QFontMetrics(font)
+            inset = 8
+            x = r.x() + inset
+            avail = r.width() - 2 * inset
+            if st.show_icons:
+                icon = QIcon.fromTheme(rclass) if rclass else QIcon()
+                if icon.isNull() and rclass:
+                    icon = QIcon.fromTheme(rclass.split(".")[-1].lower())
+                if not icon.isNull():
+                    icon.paint(p, int(x), (h - 16) // 2, 16, 16)
+                    x += 22
+                    avail -= 22
+            text = fm.elidedText(caption or "(untitled)", Qt.ElideRight, max(0, int(avail)))
+            if st.text_align == 1:
+                x += max(0, (avail - fm.horizontalAdvance(text)) / 2)
+            p.setPen(col(st.active_text, pal.windowText().color()) if is_active
+                     else col(st.inactive_text, pal.placeholderText().color()))
+            p.drawText(QPointF(x, (h + fm.ascent() - fm.descent()) / 2), text)
+            if dragging:                            # lifted tab: outline, follows the pointer
+                p.setBrush(Qt.NoBrush)
+                p.setPen(QPen(accent, 2))
+                p.drawPath(self._shape(r.adjusted(1, 1, -1, -1), st))
+            if st.show_separators and i < len(self.tabs) - 1:
+                p.setPen(QPen(col(st.separator_color, pal.mid().color())))
+                p.drawLine(int(slot.right()), 6, int(slot.right()), h - 6)
+
+    @staticmethod
+    def _outline(r: QRectF, st: Style) -> QPainterPath:
+        """Open path up the left side, over the top and down the right side (no bottom edge)."""
+        path = QPainterPath()
+        if st.tab_shape == 1:
+            path.moveTo(r.left(), r.bottom())
+            path.lineTo(r.left(), r.top())
+            path.lineTo(r.right(), r.top())
+            path.lineTo(r.right(), r.bottom())
+        else:
+            rad = float(min(st.corner_radius, r.height(), r.width() / 2))
+            d = rad * 2
+            path.moveTo(r.left(), r.bottom())
+            path.lineTo(r.left(), r.top() + rad)
+            path.arcTo(r.left(), r.top(), d, d, 180, -90)
+            path.lineTo(r.right() - rad, r.top())
+            path.arcTo(r.right() - d, r.top(), d, d, 90, -90)
+            path.lineTo(r.right(), r.bottom())
+        return path
+
+    @staticmethod
+    def _shape(r: QRectF, st: Style) -> QPainterPath:
+        path = QPainterPath()
+        if st.tab_shape == 1:                       # square
+            path.addRect(r)
+        else:                                       # rounded top corners
+            rad = float(min(st.corner_radius, r.height(), r.width() / 2))
+            d = rad * 2
+            path.moveTo(r.left(), r.bottom())
+            path.lineTo(r.left(), r.top() + rad)
+            path.arcTo(r.left(), r.top(), d, d, 180, -90)
+            path.lineTo(r.right() - rad, r.top())
+            path.arcTo(r.right() - d, r.top(), d, d, 90, -90)
+            path.lineTo(r.right(), r.bottom())
+            path.closeSubpath()
+        return path
+
+    # ---- mouse: click = switch, drag inside = reorder, drag out = release --------
+    def mousePressEvent(self, e) -> None:
+        if e.button() != Qt.LeftButton:
+            return
+        i = self._index_at(e.position().x())
+        if i >= 0:
+            self._press = self.tabs[i][0]
+            self._moved = self._detached = False
+            self._press_x = e.position().x()
+
+    def mouseMoveEvent(self, e) -> None:
+        pos = e.position()
+        if self._press is None:
+            h = self._index_at(pos.x())
+            if h != self.hover:
+                self.hover = h
+                self.update()
+            return
+        if self._detached:
+            return  # the script is moving the window now; we only wait for the release
+        outside = (
+            pos.y() < -DETACH_PAD or pos.y() > self.look.bar_height + DETACH_PAD
+            or pos.x() < -DETACH_PAD or pos.x() > self.width() + DETACH_PAD
+        )
+        if outside:
+            self._detached = True
+            self.ctrl.ui_detach(self._press, self.gid)
+            return
+        self._cur_x = pos.x()
+        if abs(pos.x() - self._press_x) > MOVE_SLOP:
+            self._moved = True
+            self.update()
+            i = self._index_at(pos.x())
+            self.ctrl.ui_reorder(self._press, i if i >= 0 else len(self.tabs) - 1)
+
+    def mouseReleaseEvent(self, e) -> None:
+        if e.button() != Qt.LeftButton or self._press is None:
+            return
+        wid, detached, moved = self._press, self._detached, self._moved
+        self._press = None
+        self.update()
+        self._detached = self._moved = False
+        if detached:
+            self.ctrl.ui_tab_released()
+        elif not moved:
+            self.ctrl.ui_activate(wid)
+
+    def leaveEvent(self, _e) -> None:
+        self.hover = -1
+        self.update()
+
+    def closeEvent(self, e) -> None:  # Alt+F4 on a bar must not kill the group's UI
+        e.ignore()
+
+
+class OverlayWindow(QWidget):
+    """One of the two drop targets: "tab" (group as a tab) or "tile" (place in the layout).
+
+    The script sizes and places it over the target; idle it is 1x1. It paints only while
+    the script says it is on offer: `hot` when the pointer is in that zone, `dim` otherwise.
+    """
+
+    LOOK = {  # kind -> (label, default colour)
+        "tab": ("Tab", QColor(240, 160, 48)),
+        "tile": ("Tile", QColor(61, 174, 233)),
+    }
+
+    def __init__(self, kind: str) -> None:
+        super().__init__(None, Qt.Window | Qt.FramelessWindowHint | Qt.WindowDoesNotAcceptFocus
+                         | Qt.WindowTransparentForInput)
+        self.kind = kind
+        self.state: str | None = None   # None = nothing to paint, whatever the size
+        self.look = Style()
+        self.setAttribute(Qt.WA_TranslucentBackground)
+        self.setWindowTitle(f"tabgroups-overlay:{kind}")
+        self.resize(1, 1)
+
+    def set_style(self, style: Style) -> None:
+        self.look = style
+        self.update()
+
+    def set_state(self, state: str | None) -> None:
+        self.state = state
+        self.update()
+
+    def paintEvent(self, _e) -> None:
+        if self.state is None:
+            return
+        label, colour = self.LOOK[self.kind]
+        custom = self.look.tab_overlay_color if self.kind == "tab" else self.look.tile_overlay_color
+        if custom:
+            colour = QColor(custom)
+        alpha = int(255 * self.look.overlay_opacity / 100)
+        hot = self.state == "hot"
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        fill, edge = QColor(colour), QColor(colour)
+        fill.setAlpha(alpha if hot else alpha // 3)
+        edge.setAlpha(255 if hot else 120)
+        p.setPen(QPen(edge, 4 if hot else 2))
+        p.setBrush(fill)
+        p.drawRoundedRect(QRectF(self.rect()).adjusted(3, 3, -3, -3), 8, 8)
+        f = p.font()
+        f.setPointSize(f.pointSize() + (4 if hot else 1))
+        f.setBold(True)
+        p.setFont(f)
+        p.setPen(QColor(255, 255, 255, 255 if hot else 170))
+        p.drawText(self.rect(), Qt.AlignCenter, label)
+
+
+class QtUI:
+    def __init__(self) -> None:
+        self.ctrl: Controller | None = None
+        self.bars: dict[int, BarWindow] = {}
+        self.pinned: int | None = None
+        self._sig = None
+        self.look = Style()
+        self.overlays = {k: OverlayWindow(k) for k in ("tab", "tile")}
+        for o in self.overlays.values():
+            o.show()
+
+    def sync(self, model) -> None:
+        sig = tuple(
+            (g.gid, g.active, tuple((m, model.windows[m].caption if m in model.windows else "") for m in g.members))
+            for g in model.groups.values()
+        )
+        if sig == self._sig:
+            return
+        self._sig = sig
+        for gid, g in model.groups.items():
+            bar = self.bars.get(gid)
+            if bar is None:
+                bar = self.bars[gid] = BarWindow(gid, self.ctrl)
+                bar.set_style(self.look)
+                bar.show()
+            tabs = []
+            for m in g.members:
+                w = model.windows.get(m)
+                tabs.append((m, w.caption if w else "", w.rclass if w else ""))
+            bar.set_tabs(tabs, g.active)
+        for gid in list(self.bars):
+            if gid not in model.groups and gid != self.pinned:
+                bar = self.bars.pop(gid)
+                bar.hide()
+                bar.deleteLater()
+
+    def apply_style(self, style: Style) -> None:
+        if style == self.look:
+            return
+        self.look = style
+        for bar in self.bars.values():
+            bar.set_style(style)
+        for o in self.overlays.values():
+            o.set_style(style)
+
+    def pin(self, gid: int) -> None:
+        self.pinned = gid
+
+    def unpin(self) -> None:
+        self.pinned = None
+        self._sig = None  # force the next sync to drop the orphaned bar
+
+    def set_overlay(self, zone, tab, tile) -> None:
+        """`zone` is the one the pointer is in; `tab`/`tile` say which targets are on offer."""
+        self.overlays["tab"].set_state(None if not tab else ("hot" if zone == "tab" else "dim"))
+        self.overlays["tile"].set_state(None if not tile else ("hot" if zone == "tile" else "dim"))
+
+
+@ClassInfo({"D-Bus Interface": IFACE})
+class Bridge(QObject):
+    """What the KWin script talks to: one method, JSON in, JSON list of commands out."""
+
+    def __init__(self, ctrl: Controller) -> None:
+        super().__init__()
+        self.ctrl = ctrl
+
+    @Slot(str, result=str)
+    def Event(self, payload: str) -> str:
+        try:
+            return json.dumps(self.ctrl.handle_event(json.loads(payload)))
+        except Exception:
+            traceback.print_exc()
+            return "[]"
+
+
+def main() -> int:
+    app = QApplication(sys.argv)
+    QGuiApplication.setDesktopFileName("kwin-tabgroups")  # becomes the Wayland app_id
+    app.setApplicationName("kwin-tabgroups")
+    app.setQuitOnLastWindowClosed(False)
+
+    bus = QDBusConnection.sessionBus()
+    if not bus.registerService(SERVICE):
+        print("kwin-tabgroups is already running", file=sys.stderr)
+        return 1
+
+    ui = QtUI()
+    ctrl = Controller(ui)
+    ui.ctrl = ctrl
+    bridge = Bridge(ctrl)
+    bus.registerObject("/App", bridge, QDBusConnection.RegisterOption.ExportAllSlots)
+
+    tray = None
+    if QSystemTrayIcon.isSystemTrayAvailable():
+        tray = QSystemTrayIcon(QIcon.fromTheme("view-group", QIcon.fromTheme("window")), app)
+        menu = QMenu()
+        menu.addAction("Dissolve all groups", ctrl.ui_dissolve_all)
+        menu.addAction("Quit", app.quit)
+        tray.setContextMenu(menu)
+        tray.setToolTip("Window tab groups")
+        tray.show()
+
+    last_settings: dict = {"v": None}
+
+    def relay_settings() -> None:   # KWin does not refresh a script's settings, so we pass them on
+        values = read_settings(kwinrc_path())
+        if values != last_settings["v"]:
+            last_settings["v"] = values
+            ui.apply_style(parse_style(values))
+            ctrl.ui_config(values)
+
+    relay_settings()
+    settings_timer = QTimer()
+    settings_timer.timeout.connect(relay_settings)
+    settings_timer.start(1000)
+
+    signal.signal(signal.SIGINT, lambda *_: app.quit())
+    signal.signal(signal.SIGTERM, lambda *_: app.quit())
+    keepalive = QTimer()  # lets Python run its signal handlers
+    keepalive.start(300)
+    keepalive.timeout.connect(lambda: None)
+
+    # On exit the bars vanish with the process; the KWin script notices the silence
+    # and releases every group (un-minimizing the hidden windows).
+    return app.exec()

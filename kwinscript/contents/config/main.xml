@@ -1,0 +1,180 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kcfg xmlns="http://www.kde.org/standards/kcfg/1.0"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="http://www.kde.org/standards/kcfg/1.0 http://www.kde.org/standards/kcfg/1.0/kcfg.xsd">
+  <kcfgfile name=""/>
+  <group name="">
+    <entry name="tilingEnabled" type="Bool">
+      <label>Tile windows automatically</label>
+      <default>true</default>
+    </entry>
+    <entry name="resizeEdges" type="Bool">
+      <label>Dragging a tile's edge resizes the layout (otherwise it snaps back)</label>
+      <default>true</default>
+    </entry>
+    <entry name="insertInActive" type="Bool">
+      <label>Open new windows next to the active window (otherwise in the shallowest tile)</label>
+      <default>false</default>
+    </entry>
+    <entry name="newWindowFirst" type="Bool">
+      <label>New windows go before (left of / above) the tile they split</label>
+      <default>false</default>
+    </entry>
+    <entry name="gap" type="Int">
+      <label>Gap between tiles</label>
+      <default>8</default>
+      <min>0</min>
+      <max>100</max>
+    </entry>
+    <entry name="marginTop" type="Int">
+      <label>Margin, top</label>
+      <default>8</default>
+      <min>0</min>
+      <max>400</max>
+    </entry>
+    <entry name="marginBottom" type="Int">
+      <label>Margin, bottom</label>
+      <default>8</default>
+      <min>0</min>
+      <max>400</max>
+    </entry>
+    <entry name="marginLeft" type="Int">
+      <label>Margin, left</label>
+      <default>8</default>
+      <min>0</min>
+      <max>400</max>
+    </entry>
+    <entry name="marginRight" type="Int">
+      <label>Margin, right</label>
+      <default>8</default>
+      <min>0</min>
+      <max>400</max>
+    </entry>
+    <entry name="ignoreClass" type="String">
+      <label>Ignore Window Classes</label>
+      <default>krunner,plasmashell,spectacle,org.kde.polkit-kde-authentication-agent-1</default>
+    </entry>
+    <entry name="ignoreTitle" type="String">
+      <label>Ignore Window Captions</label>
+      <default></default>
+    </entry>
+    <entry name="dragDelay" type="Int">
+      <label>Delay before drop targets appear</label>
+      <default>80</default>
+      <min>0</min>
+      <max>1000</max>
+    </entry>
+    <entry name="tabOverlayColor" type="String">
+      <label>Tab target colour</label>
+      <default></default>
+    </entry>
+    <entry name="tileOverlayColor" type="String">
+      <label>Tile target colour</label>
+      <default></default>
+    </entry>
+    <entry name="overlayOpacity" type="Int">
+      <label>Target opacity</label>
+      <default>47</default>
+      <min>10</min>
+      <max>100</max>
+    </entry>
+    <entry name="barHeight" type="Int">
+      <label>Bar height</label>
+      <default>30</default>
+      <min>20</min>
+      <max>60</max>
+    </entry>
+    <entry name="tabShape" type="Int">
+      <label>Tab shape</label>
+      <default>0</default>
+      <min>0</min>
+      <max>1</max>
+    </entry>
+    <entry name="cornerRadius" type="Int">
+      <label>Corner radius (rounded tabs)</label>
+      <default>6</default>
+      <min>0</min>
+      <max>30</max>
+    </entry>
+    <entry name="tabSpacing" type="Int">
+      <label>Space between tabs</label>
+      <default>0</default>
+      <min>0</min>
+      <max>12</max>
+    </entry>
+    <entry name="maxTabWidth" type="Int">
+      <label>Widest tab</label>
+      <default>260</default>
+      <min>80</min>
+      <max>800</max>
+    </entry>
+    <entry name="accentPosition" type="Int">
+      <label>Active tab accent line</label>
+      <default>0</default>
+      <min>0</min>
+      <max>3</max>
+    </entry>
+    <entry name="accentThickness" type="Int">
+      <label>Accent line thickness</label>
+      <default>2</default>
+      <min>1</min>
+      <max>8</max>
+    </entry>
+    <entry name="fontSize" type="Int">
+      <label>Font size (0 = system)</label>
+      <default>0</default>
+      <min>0</min>
+      <max>32</max>
+    </entry>
+    <entry name="boldActive" type="Bool">
+      <label>Active tab in bold</label>
+      <default>false</default>
+    </entry>
+    <entry name="textAlign" type="Int">
+      <label>Tab text</label>
+      <default>0</default>
+      <min>0</min>
+      <max>1</max>
+    </entry>
+    <entry name="showIcons" type="Bool">
+      <label>Show application icons</label>
+      <default>true</default>
+    </entry>
+    <entry name="showSeparators" type="Bool">
+      <label>Show separators between tabs</label>
+      <default>true</default>
+    </entry>
+    <entry name="barBackground" type="String">
+      <label>Bar background</label>
+      <default></default>
+    </entry>
+    <entry name="tabActiveBackground" type="String">
+      <label>Active tab</label>
+      <default></default>
+    </entry>
+    <entry name="tabInactiveBackground" type="String">
+      <label>Inactive tab</label>
+      <default></default>
+    </entry>
+    <entry name="tabHoverBackground" type="String">
+      <label>Tab under the pointer</label>
+      <default></default>
+    </entry>
+    <entry name="activeText" type="String">
+      <label>Active tab text</label>
+      <default></default>
+    </entry>
+    <entry name="inactiveText" type="String">
+      <label>Inactive tab text</label>
+      <default></default>
+    </entry>
+    <entry name="accentColor" type="String">
+      <label>Accent line</label>
+      <default></default>
+    </entry>
+    <entry name="separatorColor" type="String">
+      <label>Separators</label>
+      <default></default>
+    </entry>
+  </group>
+</kcfg>
