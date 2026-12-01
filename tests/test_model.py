@@ -99,6 +99,17 @@ class ControllerTests(unittest.TestCase):
         self.assertEqual(c.handle_event({"t": "poll"}), [{"c": "followStop"}])
         self.assertEqual(c.handle_event({"t": "poll"}), [])
 
+    def test_missing_overlay_asks_ui_to_recreate(self):
+        class UI:
+            calls = 0
+            def recreate_overlays(self): UI.calls += 1
+            def sync(self, m): pass
+            def set_overlay(self, *a): pass
+        c = Controller(UI())
+        c.handle_event({"t": "snapshot", "windows": wins("A")})
+        self.assertEqual(c.handle_event({"t": "needOverlay"}), [])
+        self.assertEqual(UI.calls, 1)
+
     def test_drag_end_without_target_does_nothing(self):
         c = Controller()
         c.handle_event({"t": "snapshot", "windows": wins("A", "B")})
@@ -152,6 +163,9 @@ class StyleTests(unittest.TestCase):
         self.assertEqual((st.accent_color, st.active_text, st.tab_overlay_color), ("#ff8800", "", "#aabbcc"))
         self.assertFalse(st.show_icons)
         self.assertEqual(st.overlay_opacity, 10)
+        st = parse_style({"barOpacity": "0", "barCorners": "1"})
+        self.assertEqual((st.bar_opacity, st.bar_corners), (0, 1))
+        self.assertEqual(parse_style({"barOpacity": "900", "barCorners": "9"}).bar_opacity, 100)
 
     def test_generated_config_matches_style_keys(self):
         import re

@@ -32,6 +32,7 @@ class BarWindow(QWidget):
     def __init__(self, gid: int, ctrl: Controller) -> None:
         super().__init__(None, Qt.Window | Qt.FramelessWindowHint | Qt.WindowDoesNotAcceptFocus)
         self.gid, self.ctrl = gid, ctrl
+        self.setAttribute(Qt.WA_TranslucentBackground)      # needed for a transparent bar and for rounded corners
         self.setWindowTitle(f"tabgroups-bar:{gid}")
         self.look = Style()
         self.setFixedHeight(self.look.bar_height)
@@ -78,7 +79,13 @@ class BarWindow(QWidget):
             return QColor(hexv) if hexv else fallback
 
         win = pal.window().color()
-        p.fillRect(self.rect(), col(st.bar_background, win.darker(112)))
+        dark = win.lightness() < 128          # dark theme: step lighter instead of darker
+        bg = col(st.bar_background, win.darker(140) if dark else win.darker(125))
+        bg.setAlphaF(bg.alphaF() * st.bar_opacity / 100)
+        if bg.alpha() > 0:
+            p.setPen(Qt.NoPen)
+            p.setBrush(bg)
+            p.drawPath(self._bar_path(QRectF(self.rect()), st))
         font = QFont(self.font())
         if st.font_size:
             font.setPointSize(st.font_size)
@@ -100,9 +107,9 @@ class BarWindow(QWidget):
             elif is_active:
                 fill = col(st.tab_active_background, win)
             elif i == self.hover:
-                fill = col(st.tab_hover_background, win.darker(104))
+                fill = col(st.tab_hover_background, win.lighter(125) if dark else win.darker(103))
             else:
-                fill = col(st.tab_inactive_background, QColor(0, 0, 0, 0))
+                fill = col(st.tab_inactive_background, win.lighter(112) if dark else win.darker(108))   # a real colour, clearly apart from the bar
             if fill.alpha() > 0:
                 p.setPen(Qt.NoPen)
                 p.setBrush(fill)
@@ -146,6 +153,26 @@ class BarWindow(QWidget):
             if st.show_separators and i < len(self.tabs) - 1:
                 p.setPen(QPen(col(st.separator_color, pal.mid().color())))
                 p.drawLine(int(slot.right()), 6, int(slot.right()), h - 6)
+
+    @staticmethod
+    def _bar_path(r: QRectF, st: Style) -> QPainterPath:
+        """The bar background: square, rounded on top (like the tabs) or rounded on all four corners."""
+        path = QPainterPath()
+        rad = float(min(st.corner_radius, r.height() / 2, r.width() / 2))
+        if st.bar_corners == 2 or rad <= 0:
+            path.addRect(r)
+        elif st.bar_corners == 1:
+            path.addRoundedRect(r, rad, rad)
+        else:
+            d = rad * 2
+            path.moveTo(r.left(), r.bottom())
+            path.lineTo(r.left(), r.top() + rad)
+            path.arcTo(r.left(), r.top(), d, d, 180, -90)
+            path.lineTo(r.right() - rad, r.top())
+            path.arcTo(r.right() - d, r.top(), d, d, 90, -90)
+            path.lineTo(r.right(), r.bottom())
+            path.closeSubpath()
+        return path
 
     @staticmethod
     def _outline(r: QRectF, st: Style) -> QPainterPath:
@@ -305,6 +332,16 @@ class QtUI:
         for o in self.overlays.values():
             o.show()
 
+    def recreate_overlays(self) -> None:
+        """The script could not find a drop-target window: close the old ones and make new ones."""
+        for o in self.overlays.values():
+            o.hide()
+            o.deleteLater()
+        self.overlays = {k: OverlayWindow(k) for k in ("tab", "tile")}
+        for o in self.overlays.values():
+            o.set_style(self.look)
+            o.show()
+
     def sync(self, model) -> None:
         sig = tuple(
             (g.gid, g.active, tuple((m, model.windows[m].caption if m in model.windows else "") for m in g.members))
@@ -347,6 +384,9 @@ class QtUI:
         self._sig = None  # force the next sync to drop the orphaned bar
 
     def set_overlay(self, zone, tab, tile) -> None:
+        print(f"overlay: zone={zone} tab={tab} tile={tile} "
+              f"sizes tab={self.overlays['tab'].width()}x{self.overlays['tab'].height()} "
+              f"tile={self.overlays['tile'].width()}x{self.overlays['tile'].height()}", file=sys.stderr, flush=True)
         """`zone` is the one the pointer is in; `tab`/`tile` say which targets are on offer."""
         self.overlays["tab"].set_state(None if not tab else ("hot" if zone == "tab" else "dim"))
         self.overlays["tile"].set_state(None if not tile else ("hot" if zone == "tile" else "dim"))

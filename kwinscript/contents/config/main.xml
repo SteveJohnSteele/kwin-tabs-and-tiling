@@ -90,6 +90,18 @@
       <min>0</min>
       <max>1</max>
     </entry>
+    <entry name="barCorners" type="Int">
+      <label>Bar background corners</label>
+      <default>0</default>
+      <min>0</min>
+      <max>2</max>
+    </entry>
+    <entry name="barOpacity" type="Int">
+      <label>Bar background opacity</label>
+      <default>100</default>
+      <min>0</min>
+      <max>100</max>
+    </entry>
     <entry name="cornerRadius" type="Int">
       <label>Corner radius (rounded tabs)</label>
       <default>6</default>

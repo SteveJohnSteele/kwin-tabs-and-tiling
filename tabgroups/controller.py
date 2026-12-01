@@ -11,6 +11,7 @@ class NullUI:
     def sync(self, model): pass
     def set_overlay(self, zone, tab, tile): pass
     def pin(self, gid): pass
+    def recreate_overlays(self): pass
     def unpin(self): pass
 
 
@@ -43,6 +44,8 @@ class Controller:
             cmds += m.activate(ev["id"])
         elif t == "target":                 # drop targets are on offer: which, and which one is hot
             self.ui.set_overlay(ev.get("zone"), bool(ev.get("tab")), bool(ev.get("tile")))
+        elif t == "needOverlay":            # the script cannot find a drop-target window: make new ones
+            self.ui.recreate_overlays()
         elif t == "dragEnd":                # window or tab released
             self.ui.set_overlay(None, False, False)
             cmds += m.drop(ev["id"], ev.get("target"))

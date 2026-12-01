@@ -48,6 +48,8 @@ class Style:
     show_icons: bool = True
     show_separators: bool = True
     bar_background: str = ""
+    bar_opacity: int = 100        # percent; 0 = fully transparent bar background
+    bar_corners: int = 0          # 0 top corners, 1 all four corners, 2 square
     tab_active_background: str = ""
     tab_inactive_background: str = ""
     tab_hover_background: str = ""
@@ -75,6 +77,8 @@ def parse_style(values: dict) -> Style:
         show_icons=_bool(values, "showIcons", True),
         show_separators=_bool(values, "showSeparators", True),
         bar_background=_colour(values, "barBackground"),
+        bar_opacity=_int(values, "barOpacity", 100, 0, 100),
+        bar_corners=_int(values, "barCorners", 0, 0, 2),
         tab_active_background=_colour(values, "tabActiveBackground"),
         tab_inactive_background=_colour(values, "tabInactiveBackground"),
         tab_hover_background=_colour(values, "tabHoverBackground"),

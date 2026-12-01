@@ -1,4 +1,4 @@
-# kwin-tabs-and-tiling
+# kwin-tabgroups
 
 Window **tab groups** and **tiling** for KDE Plasma 6 on Wayland (Kubuntu and friends).
 
@@ -17,8 +17,8 @@ Needs Plasma 6 (KWin 6), Python 3 with venv (`sudo apt install python3-venv`), a
 Plasma install (`kpackagetool6`, `kwriteconfig6`, `qdbus6`).
 
 ```
-git clone https://github.com/SteveJohnSteele/kwin-tabs-and-tiling
-cd kwin-tabs-and-tiling
+git clone https://github.com/SteveJohnSteele/kwin-tabgroups
+cd kwin-tabgroups
 ./install.sh                  # or ./install.sh --no-autostart
 ```
 
@@ -161,7 +161,7 @@ The layout rules are copied from Polonium's binary tree engine (`src/engine/layo
 - *Ignore rules*: **Ignore Window Classes** and **Ignore Window Captions** (comma separated, not
   case sensitive; classes match the resource class or name, captions match any part of the title).
 - *Dragging*: hover delay before targets appear, target colours, opacity (the tab strip is as tall as the tab bar).
-- *Tab bar*: height, tab shape (rounded, square), corner radius, spacing, widest tab, accent
+- *Tab bar*: height, tab shape (rounded, square), corner radius, bar background corners (top, all four, square) and opacity (0 = transparent), spacing, widest tab, accent
   line position and thickness, font size, bold active tab, text alignment, icons, separators.
 - *Colours*: bar, active/inactive/hovered tab, text, accent and separator colours as hex
   (`#3daee9`); empty means the theme's colour.

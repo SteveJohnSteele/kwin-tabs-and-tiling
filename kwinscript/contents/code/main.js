@@ -710,11 +710,14 @@ function later(ms, fn) {           // one-shot timer (kept in `pending` so it is
 }
 function placeOverlay(kind, r) {
     var o = findOverlay(kind);
-    if (!o) return;
+    if (!o) { if (r) log("overlay", kind, "NOT PLACED: window not found"); return; }
     if (!r) { setRect(o, { x: 0, y: 0, w: 1, h: 1 }); return; }
     prepOverlayOnce(o);
     setRect(o, r);
     raise(o);
+    var g = o.frameGeometry;
+    log("overlay", kind, "placed at", r.x + "," + r.y, r.w + "x" + r.h, "-> KWin now has", g.x + "," + g.y, g.width + "x" + g.height,
+        "keepAbove", o.keepAbove, "minimized", o.minimized);
 }
 // The drop targets must be the topmost things on screen, above tab bars too. They are only
 // "keep above" while a drag is in progress, so an idle overlay never sits over a fullscreen app.
@@ -923,6 +926,22 @@ function groupRestored(gid, w) {
         applyGroup(gid, true);
     }
 }
+// If a drop-target window is missing the targets cannot be drawn. Say which windows of ours KWin
+// does have, and ask the app to create its overlay windows again (at most every 3 s).
+var lastOverlayAsk = 0;
+function checkOverlays() {
+    if (findOverlay("tab") && findOverlay("tile")) return;
+    var now = Date.now();
+    if (now - lastOverlayAsk < 3000) return;
+    lastOverlayAsk = now;
+    var own = [];
+    workspace.windowList().forEach(function (x) {
+        if (isOwn(x) || String(x.caption).indexOf("tabgroups") >= 0)
+            own.push(JSON.stringify({ caption: String(x.caption), cls: String(x.resourceClass), file: String(x.desktopFileName) }));
+    });
+    log("overlay window missing (tab:", !!findOverlay("tab"), "tile:", !!findOverlay("tile"), "); our windows:", own.join(" "));
+    send({ t: "needOverlay" });
+}
 function onDragStarted(w) {
     if (!managed(w)) { log("drag: window not managed:", w.caption, "class", w.resourceClass, "normal", w.normalWindow); return; }
     var id = idOf(w);
@@ -934,6 +953,7 @@ function onDragStarted(w) {
     var canTile = isGroup ? (cfg.tilingEnabled && (!!unitTree[unit] || !!floating[unit])) : tileable(w, true, true);
     log("drag start:", w.caption, "canTile", canTile, "tiling", cfg.tilingEnabled, "ignored", ignored(w),
         "overlays", !!findOverlay("tab"), !!findOverlay("tile"));
+    checkOverlays();
     startSession({ id: id, unit: unit, mode: "window", origin: null, synthetic: false, win: null,
                    groupDrag: isGroup, canTile: canTile });
 }

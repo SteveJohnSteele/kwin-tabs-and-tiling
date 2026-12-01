@@ -41,6 +41,9 @@ SPEC = [
     ("Tab bar", [
         ("int", "barHeight", "Bar height:", 30, (20, 60, " px"), ""),
         ("combo", "tabShape", "Tab shape:", 0, ["Rounded", "Square"], ""),
+        ("combo", "barCorners", "Bar background corners:", 0, ["Top corners", "All four corners", "Square"],
+         "Rounded corners use the same radius as the tabs."),
+        ("int", "barOpacity", "Bar background opacity:", 100, (0, 100, " %"), "0 makes the bar background fully transparent."),
         ("int", "cornerRadius", "Corner radius (rounded tabs):", 6, (0, 30, " px"), ""),
         ("int", "tabSpacing", "Space between tabs:", 0, (0, 12, " px"), ""),
         ("int", "maxTabWidth", "Widest tab:", 260, (80, 800, " px"), ""),
@@ -53,10 +56,10 @@ SPEC = [
         ("check", "showSeparators", "Show separators between tabs", True, None, ""),
     ]),
     ("Colours", [
-        ("colour", "barBackground", "Bar background:", "", "#d5d6d7", COLOUR_TIP),
+        ("colour", "barBackground", "Bar background:", "", "#bfc0c0", COLOUR_TIP),
         ("colour", "tabActiveBackground", "Active tab:", "", "#eff0f1", COLOUR_TIP),
-        ("colour", "tabInactiveBackground", "Inactive tab:", "", "none (bar colour)", COLOUR_TIP),
-        ("colour", "tabHoverBackground", "Tab under the pointer:", "", "#e6e7e8", COLOUR_TIP),
+        ("colour", "tabInactiveBackground", "Inactive tab:", "", "#dddedf", COLOUR_TIP),
+        ("colour", "tabHoverBackground", "Tab under the pointer:", "", "#e8e9ea", COLOUR_TIP),
         ("colour", "activeText", "Active tab text:", "", "#232627", COLOUR_TIP),
         ("colour", "inactiveText", "Inactive tab text:", "", "#7f8081", COLOUR_TIP),
         ("colour", "accentColor", "Accent line:", "", "#3daee9", COLOUR_TIP),
