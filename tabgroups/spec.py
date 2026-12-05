@@ -58,6 +58,8 @@ SPEC = [
         ("int", "cornerRadius", "Corner radius (rounded tabs):", 6, (0, 30, " px"), ""),
         ("int", "tabSpacing", "Space between tabs:", 0, (0, 12, " px"), ""),
         ("int", "maxTabWidth", "Widest tab:", 260, (80, 800, " px"), ""),
+        ("int", "minTabWidth", "Narrowest tab:", 120, (60, 400, " px"),
+         "With many tabs they shrink to this width; after that the bar scrolls (mouse wheel over the bar)."),
         ("combo", "accentPosition", "Active tab accent line:", 0, ["Top", "Bottom", "None", "Around (top and sides)"], ""),
         ("int", "accentThickness", "Accent line thickness:", 2, (1, 8, " px"), ""),
         ("int", "fontSize", "Font size (0 = system):", 0, (0, 32, " pt"), ""),

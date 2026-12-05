@@ -40,6 +40,7 @@ class Style:
     corner_radius: int = 6
     tab_spacing: int = 0
     max_tab_width: int = 260
+    min_tab_width: int = 120      # below this the bar scrolls instead of squeezing the tabs further
     accent_position: int = 0      # 0 top, 1 bottom, 2 none, 3 around (top and sides)
     accent_thickness: int = 2
     font_size: int = 0            # 0 = system font size
@@ -69,6 +70,7 @@ def parse_style(values: dict) -> Style:
         corner_radius=_int(values, "cornerRadius", 6, 0, 30),
         tab_spacing=_int(values, "tabSpacing", 0, 0, 12),
         max_tab_width=_int(values, "maxTabWidth", 260, 80, 800),
+        min_tab_width=_int(values, "minTabWidth", 120, 60, 400),
         accent_position=_int(values, "accentPosition", 0, 0, 3),
         accent_thickness=_int(values, "accentThickness", 2, 1, 8),
         font_size=_int(values, "fontSize", 0, 0, 32),

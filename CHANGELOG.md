@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.6.0 (2026-12-05)
+- Scrolling tab bar: with many tabs they shrink to a minimum width (setting "Narrowest tab", default 120 px) and then the bar scrolls with the mouse wheel. A "…" cell at an end shows where tabs are hidden, and the active tab is kept in view.
+
 ## 0.5.2 (2026-12-05)
 - A window dragged to another desktop on its own (in Overview) no longer leaves its bar and tabs behind: every window and bar of a group is brought back to the active tab's desktop when the drag ends and when you switch desktops.
 

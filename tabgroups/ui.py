@@ -27,6 +27,8 @@ SERVICE = "org.kwintabgroups.App"
 IFACE = "org.kwintabgroups.App"
 DETACH_PAD = 14  # how far outside the bar the pointer must go to release a tab
 MOVE_SLOP = 4
+MARKER_W = 24      # width of the "…" cell shown where tabs are hidden
+WHEEL_STEP = 60    # pixels scrolled per wheel notch
 
 
 class BarWindow(QWidget):
@@ -49,6 +51,8 @@ class BarWindow(QWidget):
         self._detached = False
         self._press_x = 0.0
         self._cur_x = 0.0
+        self.scroll = 0.0             # how far the tabs are scrolled (only when they do not fit)
+        self._seen: tuple = ()        # (active, ids): scroll to the active tab only when this changes
         self.ghost = False            # a bar whose group is gone but which still holds the mouse grab: draws nothing
         self.on_closed = None         # set by QtUI: called when the system closes this window
 
@@ -60,17 +64,74 @@ class BarWindow(QWidget):
 
     def set_tabs(self, tabs, active) -> None:
         self.tabs, self.active = list(tabs), active
+        seen = (active, tuple(t[0] for t in self.tabs))
+        if seen != self._seen:               # the active tab or the tab list changed: keep the active tab in view
+            self._seen = seen
+            self._show_active()
+        self._clamp()
         self.update()
 
     # ---- geometry helpers ------------------------------------------------
+    def _geom(self):
+        """(tab width, left margin, viewport width, overflowing?, furthest scroll).
+
+        Tabs share the bar until each would be narrower than the minimum width; then they keep that
+        width and the bar scrolls, with a narrow cell at each end that shows "…" where tabs are hidden."""
+        n = max(1, len(self.tabs))
+        st = self.look
+        natural = min(st.max_tab_width, self.width() / n)
+        low = min(st.min_tab_width, st.max_tab_width)
+        if natural >= low:
+            return natural, 0.0, float(self.width()), False, 0.0
+        vw = max(1.0, self.width() - 2 * MARKER_W)
+        return float(low), float(MARKER_W), vw, True, max(0.0, n * low - vw)
+
     def _tab_w(self) -> float:
-        return min(self.look.max_tab_width, self.width() / max(1, len(self.tabs)))
+        return self._geom()[0]
+
+    def _clamp(self) -> None:
+        _tw, _m, _vw, over, maxs = self._geom()
+        self.scroll = max(0.0, min(maxs, self.scroll)) if over else 0.0
+
+    def _show_active(self) -> None:
+        tw, _m, vw, over, _maxs = self._geom()
+        if not over:
+            self.scroll = 0.0
+            return
+        for i, t in enumerate(self.tabs):
+            if t[0] == self.active:
+                if i * tw < self.scroll:
+                    self.scroll = i * tw
+                elif (i + 1) * tw > self.scroll + vw:
+                    self.scroll = (i + 1) * tw - vw
+                return
 
     def _index_at(self, x: float) -> int:
         if not self.tabs:
             return -1
-        i = int(x // self._tab_w())          # spacing is drawn inside each slot, so slots tile the bar
+        tw, m, vw, over, _maxs = self._geom()
+        if over and not (m <= x <= m + vw):
+            return -1                          # over a "…" cell
+        i = int((x - m + self.scroll) // tw)   # spacing is drawn inside each slot, so slots tile the bar
         return i if 0 <= i < len(self.tabs) else -1
+
+    def wheelEvent(self, e) -> None:
+        _tw, _m, _vw, over, _maxs = self._geom()
+        if not over:
+            e.ignore()
+            return
+        d = e.angleDelta()
+        step = d.y() if d.y() else d.x()
+        self.scroll -= step / 120.0 * WHEEL_STEP
+        self._clamp()
+        self.hover = self._index_at(e.position().x())
+        self.update()
+        e.accept()
+
+    def resizeEvent(self, e) -> None:
+        super().resizeEvent(e)
+        self._show_active()
+        self._clamp()
 
     # ---- painting -----------------------------------------------------------
     def paintEvent(self, _event) -> None:
@@ -95,18 +156,25 @@ class BarWindow(QWidget):
         font = QFont(self.font())
         if st.font_size:
             font.setPointSize(st.font_size)
-        tw = self._tab_w()
+        tw, margin, vw, over, maxs = self._geom()
         # The tab being dragged is painted last, so it is on top of every other tab, icon and text.
         order = [i for i, t in enumerate(self.tabs) if not (self._press == t[0] and self._moved)]
         order += [i for i, t in enumerate(self.tabs) if self._press == t[0] and self._moved]
         for i in order:
             wid, caption, rclass = self.tabs[i]
-            slot = QRectF(i * tw, 0, tw, h)
+            slot = QRectF(margin + i * tw - self.scroll, 0, tw, h)
             is_active = wid == self.active
             dragging = self._press == wid and self._moved
             if dragging:
-                slot.moveLeft(max(0.0, min(self.width() - tw, self._cur_x - tw / 2)))
+                slot.moveLeft(max(margin, min(self.width() - margin - tw, self._cur_x - tw / 2)))
             r = slot.adjusted(st.tab_spacing / 2, 0, -st.tab_spacing / 2, 0)
+            if over and not dragging:
+                p.setClipRect(QRectF(margin, 0, vw, h))      # scrolled tabs never draw over the "…" cells
+            else:
+                p.setClipping(False)
+            if slot.right() < margin - 1 or slot.left() > margin + vw + 1:
+                if not dragging:
+                    continue
             if dragging:
                 fill = col(st.tab_active_background, win)      # opaque, so nothing shows through it
                 fill.setAlpha(255)
@@ -159,6 +227,24 @@ class BarWindow(QWidget):
             if st.show_separators and i < len(self.tabs) - 1:
                 p.setPen(QPen(col(st.separator_color, pal.mid().color())))
                 p.drawLine(int(slot.right()), 6, int(slot.right()), h - 6)
+        if over:                                  # "…" where tabs are hidden: same look as an inactive tab
+            p.setClipping(False)
+            font.setBold(False)
+            p.setFont(font)
+            fm = QFontMetrics(font)
+            for hidden, x0 in ((self.scroll > 0.5, 0.0), (self.scroll < maxs - 0.5, self.width() - MARKER_W)):
+                if not hidden:
+                    continue
+                cell = QRectF(x0 + 2, 0, MARKER_W - 4, h)
+                fill = col(st.tab_inactive_background, theme_colour("tabInactiveBackground", pal))
+                if fill.alpha() > 0:
+                    p.setPen(Qt.NoPen)
+                    p.setBrush(fill)
+                    p.drawPath(self._shape(cell, st))
+                p.setPen(col(st.inactive_text, pal.placeholderText().color()))
+                dots = "…"
+                p.drawText(QPointF(cell.x() + (cell.width() - fm.horizontalAdvance(dots)) / 2,
+                                   (h + fm.ascent() - fm.descent()) / 2), dots)
 
     @staticmethod
     def _bar_path(r: QRectF, st: Style) -> QPainterPath:

@@ -9,7 +9,7 @@ Window **tab groups** and **tiling** for KDE Plasma 6 on Wayland (Kubuntu and fr
 - One program does both, so grouping and tiling never fight each other. **Turn Polonium off.**
 - All settings, including tab style and colours, live in the app's own settings window (tray icon).
 
-> Status: version 0.5.2. Works on the author's Kubuntu / Plasma 6 / Wayland machine. Multi-monitor is untested
+> Status: version 0.6.0. Works on the author's Kubuntu / Plasma 6 / Wayland machine. Multi-monitor is untested
 > and virtual desktops are lightly tested. Bug reports are welcome. See `CHANGELOG.md`; the story of why this is a
 > Python app plus a small KWin script is in `docs/KWIN-ONLY-EXPERIMENTS.md`.
 
@@ -208,7 +208,6 @@ node tests/test_desktops.js               # a group follows its tab to another d
 - No persistence of groups across restarts; fractional-scaling HiDPI is untested.
 - Escape-cancelled drags that were showing a target still drop there.
 - Auto tab by caption needs the window to have its title; class rules are the most reliable way.
-- Tab bars do not scroll yet: with many tabs they just get narrower (planned).
 - Tiling and drag logic are tested against a mocked KWin plus manual use, not an automated real-KWin suite.
 
 ## License
