@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.5.1 (2026-12-05)
+- A tab group now follows its visible tab to another desktop or screen: the bar and the hidden tabs go with it and the layout on the old desktop closes up.
+
 ## 0.5.0 (2026-12-05)
 - Settings moved from KWin's script page into the Python app: own settings window, stored in
   `~/.config/kwin-tabgroups/settings.json`; old `kwinrc` values imported once.

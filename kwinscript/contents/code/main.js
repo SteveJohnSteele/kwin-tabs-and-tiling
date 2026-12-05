@@ -421,9 +421,65 @@ function reevaluate(w) {
     if (tiled && !want) tilingRemoveUnit(id);
     else if (!tiled && want) tilingAddWin(w);
 }
+var followingGroup = false;
+// The visible tab of a group was sent to another desktop or screen: the bar, the hidden tabs and the
+// group's tile all go with it (otherwise the bar stays behind and the other tabs reappear on the old desktop).
+function groupFollows(w) {
+    var id = idOf(w), gid = memberOf[id], g = groups[gid];
+    if (!g || g.active !== id || followingGroup) return;
+    if ((session && session.id === id) || (moveInfo && moveInfo.id === id)) return;
+    followingGroup = true;
+    try {
+        var targets = g.members.map(findWindow).concat([findBar(gid)]);
+        targets.forEach(function (m) {
+            if (!m || m === w) return;
+            try {
+                if (w.onAllDesktops) m.onAllDesktops = true;
+                else { if (m.onAllDesktops) m.onAllDesktops = false; m.desktops = w.desktops.slice(); }
+            } catch (e) { log("group: could not move", String(m.caption), "to the desktop:", e); }
+            try {
+                if (workspace.sendClientToScreen && m.output !== w.output) workspace.sendClientToScreen(m, w.output);
+            } catch (e) { log("group: could not move", String(m.caption), "to the screen:", e); }
+        });
+        var unit = "g" + gid, tree = unitTree[unit];
+        var dbg = treeFor(w.output, desktopOf(w));
+        var leaves = [];
+        eachLeaf(dbg.root, function (l) { leaves.push(l.unit); });
+        log("group", gid, "follow: tile in layout", tree ? tree.key : "NONE", "; target layout", dbg.key, "already holds", leaves.join(",") || "nothing");
+        if (tree) {
+            var dest = dbg;
+            if (dest !== tree) {
+                removeUnit(unit);
+                insertUnit(unit, dest);
+                retile(tree);
+                retile(dest);
+                var after = [];
+                eachLeaf(dest.root, function (l) { after.push(l.unit + "=" + (l.rect ? [l.rect.x, l.rect.y, l.rect.w, l.rect.h].join(":") : "?")); });
+                log("group", gid, "moved with its active tab to another desktop or screen; layout now", after.join(" "));
+            }
+        }
+        placeBar(gid);
+    } finally { followingGroup = false; }
+}
+// The layout of a desktop is applied when you arrive on it: KWin does not resize windows that are on a
+// desktop you are not looking at, so a group sent there would otherwise keep its old size until clicked.
+function onArriveAtDesktop() {
+    var cur = workspace.currentDesktop;
+    Object.keys(trees).forEach(function (k) {
+        var t = trees[k];
+        if (!t || !t.root || !t.desktop || t.desktop.id !== cur.id) return;
+        eachLeaf(t.root, function (l) {
+            if (!isGroupUnit(l.unit)) return;
+            var g = groups[gidOfUnit(l.unit)], a = g && findWindow(g.active);
+            if (a) log("arrived on a desktop: group", gidOfUnit(l.unit), "active window is", JSON.stringify(rectOf(a)), "layout wants", JSON.stringify(l.rect));
+        });
+        retile(t);
+    });
+}
 function onPlacementChanged(w) {            // moved to another output or desktop
     var id = idOf(w), tree = unitTree[id];
-    if (!tree || memberOf[id] !== undefined) return;
+    if (memberOf[id] !== undefined) { groupFollows(w); return; }
+    if (!tree) return;
     if ((session && session.id === id) || (moveInfo && moveInfo.id === id)) return;
     var dest = treeFor(w.output, desktopOf(w));
     if (dest === tree) return;
@@ -1125,6 +1181,7 @@ function track(w) {
 }
 
 workspace.windowAdded.connect(track);
+if (workspace.currentDesktopChanged) workspace.currentDesktopChanged.connect(onArriveAtDesktop);
 workspace.windowRemoved.connect(function (w) {
     var id = idOf(w);
     delete tracked[id];
