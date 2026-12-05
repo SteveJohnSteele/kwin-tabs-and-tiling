@@ -45,8 +45,9 @@ function log() { print("[tabgroups] " + Array.prototype.join.call(arguments, " "
 
 // ---- settings (System Settings > Window Management > KWin Scripts) --------------
 var cfg = { tilingEnabled: true, gap: 8, marginTop: 8, marginBottom: 8, marginLeft: 8, marginRight: 8,
-            resizeEdges: true, insertInActive: false, newWindowFirst: false,
-            dragDelay: 80, barHeight: 30, ignoreClass: [], ignoreTitle: [] };
+            resizeEdges: false, insertInActive: false, newWindowFirst: false,
+            dragDelay: 80, barHeight: 30, ignoreClass: [], ignoreTitle: [],
+            autoTabClass: [], autoTabTitle: [], noAutoTabClass: [], noAutoTabTitle: [] };
 var fileSig = "";
 
 function toInt(v, d, lo, hi) {
@@ -83,13 +84,17 @@ function readFileCfg() {
         marginBottom: toInt(setting("marginBottom", 8), 8, 0, 400),
         marginLeft: toInt(setting("marginLeft", 8), 8, 0, 400),
         marginRight: toInt(setting("marginRight", 8), 8, 0, 400),
-        resizeEdges: toBool(setting("resizeEdges", true), true),
+        resizeEdges: toBool(setting("resizeEdges", false), false),
         insertInActive: toBool(setting("insertInActive", false), false),
         newWindowFirst: toBool(setting("newWindowFirst", false), false),
         dragDelay: toInt(setting("dragDelay", 80), 80, 0, 1000),
         barHeight: toInt(setting("barHeight", 30), 30, 20, 60),
         ignoreClass: toList(setting("ignoreClass", DEFAULT_IGNORE_CLASS)),
-        ignoreTitle: toList(setting("ignoreTitle", ""))
+        ignoreTitle: toList(setting("ignoreTitle", "")),
+        autoTabClass: toList(setting("autoTabClass", "")),
+        autoTabTitle: toList(setting("autoTabTitle", "")),
+        noAutoTabClass: toList(setting("noAutoTabClass", "")),
+        noAutoTabTitle: toList(setting("noAutoTabTitle", ""))
     };
 }
 // Adopt the settings file's values only when the file itself changed, so the
@@ -130,6 +135,17 @@ function managed(w) {
     for (var i = 0; i < flags.length; i++) if (w[flags[i]] === true) return false;
     return true;
 }
+
+// A dialog is not a "normal window" to KWin, but auto tab must see it (qBittorrent's download
+// dialog): it is tracked and can be a tab, but it is never tiled.
+function dialogOk(w) {
+    if (!w || isOwn(w) || w.dialog !== true) return false;
+    var flags = ["internal", "popupWindow", "tooltip", "notification", "criticalNotification",
+                 "onScreenDisplay", "dndIcon", "splash", "dropdownMenu", "popupMenu", "comboBox"];
+    for (var i = 0; i < flags.length; i++) if (w[flags[i]] === true) return false;
+    return true;
+}
+function known(w) { return managed(w) || dialogOk(w); }
 
 function findWindow(id) {
     var l = workspace.windowList();
@@ -176,8 +192,11 @@ function onThisDesktop(w) {
 }
 
 // ---- transport ------------------------------------------------------------
-function send(obj) {
-    callDBus(SERVICE, PATH, IFACE, "Event", JSON.stringify(obj), function (reply) { onReply(reply); });
+function send(obj, done) {
+    callDBus(SERVICE, PATH, IFACE, "Event", JSON.stringify(obj), function (reply) {
+        onReply(reply);
+        if (done) { try { done(); } catch (e) { log("callback failed:", e); } }
+    });
 }
 function onReply(reply) {
     lastReply = Date.now();
@@ -223,6 +242,26 @@ function ignored(w) {
     var t = low(w.caption);
     for (var i = 0; i < cfg.ignoreTitle.length; i++) if (t.indexOf(cfg.ignoreTitle[i]) >= 0) return true;
     return false;
+}
+function ruleMatch(classes, titles, w) {
+    if (listHas(classes, w.resourceClass) || listHas(classes, w.resourceName)) return true;
+    var t = low(w.caption);
+    for (var i = 0; i < titles.length; i++) if (t.indexOf(titles[i]) >= 0) return true;
+    return false;
+}
+// A new window gets NO tile until the app has said whether it becomes a tab: the app checks the
+// Auto tab rules first (in Python), and only a window that is not tabbed gets a tile of its own.
+var held = {};      // window id -> true: waiting for the app's answer to "added"
+function tileAfterAnswer(w) {
+    var id = idOf(w);
+    held[id] = true;
+    var release = function () {
+        if (!held[id]) return;               // already released
+        delete held[id];
+        if (memberOf[id] === undefined && findWindow(id)) tilingAddWin(w);
+    };
+    later(1500, release);                    // the app did not answer: tile it so it is never left out
+    return release;
 }
 function tileable(w, ignoreMin, ignoreFloat) {
     if (!cfg.tilingEnabled || !managed(w)) return false;
@@ -364,7 +403,7 @@ function retile(tree) {
 
 function tilingAddWin(w, pt) {
     var id = idOf(w);
-    if (unitTree[id] || memberOf[id] !== undefined || !tileable(w)) return;
+    if (unitTree[id] || memberOf[id] !== undefined || held[id] || !tileable(w)) return;
     var out = pt ? outputAt(pt, w.output) : w.output;           // `pt` only picks the screen
     var tree = treeFor(out, pt ? workspace.currentDesktop : desktopOf(w));
     insertUnit(id, tree, !!pt || !starting);
@@ -408,7 +447,11 @@ function tilingOnGroup(gid) {
         delete unitTree[keep];
         changed = true;
     }
-    g.members.forEach(function (id) { if (unitTree[id]) { removeUnit(id); changed = true; } });
+    var others = [];     // a joining window may sit in another screen's layout: that one needs tidying too
+    g.members.forEach(function (id) {
+        if (unitTree[id]) { var t = removeUnit(id); if (t && t !== tree && others.indexOf(t) < 0) others.push(t); changed = true; }
+    });
+    others.forEach(retile);
     if (changed) {
         retile(tree);
     } else {
@@ -612,13 +655,27 @@ function release(gid, id) {
 }
 function handleGroup(cmd) {
     var gid = cmd.gid;
-    var g = groups[gid];
+    var g = groups[gid], existed = !!g;
     if (!g) { g = groups[gid] = { members: [], active: null, rect: null }; }
+    var before = g.members.slice();
     g.members.forEach(function (id) { if (cmd.members.indexOf(id) < 0) release(gid, id); });
     g.members = cmd.members.slice();
     g.active = cmd.active;
     g.members.forEach(function (id) { memberOf[id] = gid; });
+    var fresh = cmd.members.filter(function (id) { return before.indexOf(id) < 0; });
+    if (existed && g.rect && fresh.length === 0 && before.length === cmd.members.length && !cmd.rect && !cmd.rectFrom) {
+        switchTab(gid);          // only the active tab changed: nothing may move or resize
+        return;
+    }
+    if (existed && g.rect && fresh.length > 0 && !cmd.rect && !cmd.rectFrom) {
+        joinTabs(gid, fresh);    // a tab joins a group that stays exactly where it is
+        return;
+    }
     if (cmd.rect) g.rect = { x: cmd.rect[0], y: cmd.rect[1], w: cmd.rect[2], h: cmd.rect[3] };
+    if (!g.rect && cmd.rectFrom) {                 // auto tab: take over the older window's place
+        var rw = findWindow(cmd.rectFrom);
+        if (rw) { var rr = rectOf(rw); g.rect = { x: rr.x, y: rr.y - BAR_H, w: rr.w, h: rr.h + BAR_H }; }
+    }
     if (!g.rect) {
         var a = findWindow(g.active);
         if (!a) return;
@@ -627,6 +684,88 @@ function handleGroup(cmd) {
     }
     tilingOnGroup(gid);          // may replace g.rect with the group's tile
     applyGroup(gid);
+    if (fresh.length > 0) {      // a window joined: it may have been given its own tile a moment ago; make sure it is gone
+        log("group", gid, "gained", fresh.join(","), "members", g.members.join(","), "tile:", !!unitTree["g" + gid]);
+        pruneTiles("after a group formed");
+        later(300, function () {
+            var gg = groups[gid];
+            if (!gg) return;
+            var stray = gg.members.some(function (id) { return !!unitTree[id]; });
+            if (stray || !unitTree["g" + gid]) { log("group", gid, "auto tab: fixing the tiles afterwards"); tilingOnGroup(gid); applyGroup(gid, true); }
+        });
+    }
+}
+// Switching tabs: only which window is visible changes. Nothing is re-tiled and no other window
+// is touched. The window being shown is placed only if it is not already where the group is
+// (it stayed behind if the group was moved while it was hidden).
+function switchTab(gid) {
+    var g = groups[gid];
+    if (!g || g.minimized) return;
+    var content = contentOf(g.rect), shown = findWindow(g.active);
+    if (shown && !sameRect(rectOf(shown), content)) setRect(shown, content);
+    g.members.forEach(function (id) {
+        var w = findWindow(id);
+        if (w) setMin(w, id !== g.active);
+    });
+    placeBar(gid);
+    var act = findWindow(g.active);
+    if (act) {
+        workspace.activeWindow = act;
+        var bar = findBar(gid);
+        if (bar) { setMin(bar, false); raise(bar); }
+    }
+}
+// Safety sweep: drop every tile whose window is gone, is now a tab of a group, or can no longer be
+// tiled, and close the gap it leaves. Logs what it removed so a leftover tile can be traced.
+function pruneTiles(why) {
+    var touched = [];
+    Object.keys(unitTree).forEach(function (u) {
+        var bad = false;
+        if (isGroupUnit(u)) {
+            bad = !groups[gidOfUnit(u)];
+        } else {
+            var w = findWindow(u);
+            bad = !w || memberOf[u] !== undefined || (!tileable(w, true, true));
+        }
+        if (!bad) return;
+        var t = removeUnit(u);
+        log("pruned a leftover tile:", u, "(" + why + ")");
+        if (t && touched.indexOf(t) < 0) touched.push(t);
+    });
+    touched.forEach(retile);
+    return touched.length;
+}
+
+// A window joins an existing group: the group does not move and the other tabs are not touched.
+// Only the new window is put in the group's content area; if it had been given a tile it is released.
+function joinTabs(gid, fresh) {
+    var g = groups[gid];
+    if (!g) return;
+    var stray = [];
+    fresh.forEach(function (id) { if (unitTree[id]) { var t = removeUnit(id); if (t && stray.indexOf(t) < 0) stray.push(t); } });
+    var content = contentOf(g.rect);
+    fresh.forEach(function (id) {
+        var w = findWindow(id);
+        if (!w) return;
+        if (w.fullScreen) w.fullScreen = false;
+        try { w.setMaximize(false, false); } catch (e) { /* not maximized */ }
+        setRect(w, content);
+    });
+    g.members.forEach(function (id) {
+        var w = findWindow(id);
+        if (w) setMin(w, id !== g.active);
+    });
+    stray.forEach(retile);       // only if the new window had a tile: the others then close the gap
+    placeBar(gid);
+    var act = findWindow(g.active);
+    if (act) {
+        workspace.activeWindow = act;
+        var bar = findBar(gid);
+        if (bar) { setMin(bar, false); raise(bar); }
+    }
+    log("group", gid, "gained", fresh.join(","), "(group not moved)");
+    pruneTiles("after a tab joined");
+    later(400, function () { pruneTiles("after a tab joined, later"); });
 }
 function applyGroup(gid, noFocus) {
     var g = groups[gid];
@@ -686,7 +825,7 @@ function releaseAllKeepMinimized() {
 }
 function snapshot() {
     resetGroups();
-    var list = workspace.windowList().filter(managed).map(function (w) {
+    var list = workspace.windowList().filter(known).map(function (w) {
         return { id: idOf(w), caption: String(w.caption), rclass: String(w.resourceClass) };
     });
     send({ t: "snapshot", windows: list });
@@ -876,9 +1015,9 @@ function handleFollow(cmd) {
 function onCaption(w) {
     if (isBar(w)) { prepBar(w); placeBar(barGid(w)); return; }
     if (isOverlay(w)) { prepOverlayOnce(w); return; }
-    if (managed(w)) {
+    if (known(w)) {
         send({ t: "caption", id: idOf(w), caption: String(w.caption) });
-        reevaluate(w);                       // a title may start or stop matching an ignore rule
+        if (managed(w)) reevaluate(w);                       // a title may start or stop matching an ignore rule
     }
 }
 function prepOverlayOnce(w) { w.skipTaskbar = true; w.skipSwitcher = true; w.skipPager = true; }
@@ -979,9 +1118,9 @@ function track(w) {
     if (w.desktopsChanged) w.desktopsChanged.connect(function () { onPlacementChanged(w); });
     if (isBar(w)) { prepBar(w); placeBar(barGid(w)); }
     else if (isOverlay(w)) { prepOverlayOnce(w); hideOverlay(); }
-    else if (managed(w)) {
-        send({ t: "added", id: id, caption: String(w.caption), rclass: String(w.resourceClass) });
-        if (!starting) tilingAddWin(w);
+    else if (known(w)) {
+        var release = (!starting && managed(w)) ? tileAfterAnswer(w) : null;
+        send({ t: "added", id: id, caption: String(w.caption), rclass: String(w.resourceClass) }, release);
     }
 }
 
@@ -997,10 +1136,11 @@ workspace.windowRemoved.connect(function (w) {
         hideOverlay();
         overlaysAbove(false);
     }
-    if (managed(w)) {
+    if (known(w)) {
         if (unitTree[id]) tilingRemoveUnit(id);      // grouped windows are handled by the app's reply
         send({ t: "removed", id: id });
     }
+    later(300, function () { pruneTiles("after a window closed"); });
 });
 workspace.windowActivated.connect(function (w) {
     if (!w) return;

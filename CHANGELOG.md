@@ -1,22 +1,22 @@
 # Changelog
 
+## 0.5.0 (2026-12-05)
+- Settings moved from KWin's script page into the Python app: own settings window, stored in
+  `~/.config/kwin-tabgroups/settings.json`; old `kwinrc` values imported once.
+- Tray: left click opens settings; menu has Settings, Dissolve all groups, Quit.
+- New icon and a proper desktop entry (with a "Settings" action); `kwin-tabgroups --settings`
+  opens the window in the running app.
+- Installer: prerequisite checks, clean removal order of an old KWin script, icon install;
+  uninstaller keeps settings unless `--purge`.
+- Rules page: Do not tile (the old ignore list), Auto tab and Do not auto tab, by class or caption.
+- Auto tab: matching windows (dialogs included) join an open window of the same program as a tab.
+- New windows get no tile until the app has answered whether they become a tab (Auto tab rules are checked first), so a tabbed window never takes or leaves a tile.
+- Clean exit: Quit, a stop signal and the installer/uninstaller first hand every hidden tab window back (about 1 s), so a restart or reinstall never starts from half-hidden windows.
+- Edge-drag resizing is now off by default: the layout stays at 1, 1/2, 1/4.
+- A tab switch moves nothing; a window joining a group does not move it.
+- A tab dragged out of a bar leaves it at once.
+- Colour swatches in the settings follow the real theme colours.
+- KWin script config page and `tools/gen_config.py` removed.
+
 ## 0.4.0
-
-### Added
-- **Bar background opacity** (0-100%): make the strip behind the tabs fully or partly transparent.
-- **Bar background corners**: top corners (default), all four corners, or square. Rounded corners use the same radius as the tabs.
-- Experimental `experiments/qml-spike`: a separate throw-away KWin script that tests whether tab bars and drop zones can be drawn by a pure KWin script, with no Python app.
-
-### Changed
-- Inactive tabs now have a clearly visible default colour, distinct from the bar and the active tab. A lighter variant is used on dark themes. The Colours page shows the new defaults as examples.
-- Hovered tabs use a shade between inactive and active.
-
-### Fixed
-- Drop zones: if the script cannot find one of the app's drop-zone windows, it asks the app to recreate them and logs what it found.
-
-### Diagnostics
-- The script now logs each drag decision, where each drop zone is placed, and the app logs each zone it is told to show. See `journalctl --user -b | grep tabgroups` and `~/.local/share/kwin-tabgroups/app.log`.
-
-## 0.3.0
-
-First public version: tab groups, binary tiling, drop targets (Tab and Tile), settings in KWin, tab bar styling, minimise-whole-group, one-step installer.
+- Last version before the settings move (the GitHub release).

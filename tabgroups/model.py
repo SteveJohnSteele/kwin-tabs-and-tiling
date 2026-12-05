@@ -14,6 +14,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from .rules import Rules
+
 BAR_H = 30  # height of the tab bar strip, in logical pixels
 
 
@@ -37,6 +39,8 @@ class Model:
         self.groups: dict[int, Group] = {}
         self.member_of: dict[str, int] = {}
         self._next_gid = 1
+        self.rules = Rules()
+        self.opted_out: set[str] = set()   # windows the user pulled out of a group: never auto-tabbed again
 
     # ---- window tracking -------------------------------------------------
     def reset(self, windows) -> None:
@@ -59,6 +63,7 @@ class Model:
 
     def remove_window(self, wid: str) -> list:
         self.windows.pop(wid, None)
+        self.opted_out.discard(wid)
         return self._leave(wid) if wid in self.member_of else []
 
     # ---- group operations --------------------------------------------------
@@ -112,6 +117,7 @@ class Model:
         if wid not in self.member_of:
             return []
         origin = self.member_of[wid]
+        self.opted_out.add(wid)
         cmds = self._leave(wid)
         cmds.append({"c": "follow", "id": wid, "mode": "tab", "origin": origin})
         return cmds
@@ -139,7 +145,47 @@ class Model:
         return True
 
     def dissolve_all(self) -> list:
+        self.opted_out.update(self.member_of)
         cmds = [{"c": "ungroup", "gid": gid, "gone": []} for gid in self.groups]
         self.groups.clear()
         self.member_of.clear()
+        return cmds
+
+    # ---- auto tab ------------------------------------------------------------
+    def auto_tab(self, wid: str) -> list:
+        """A window opened (or got a new title): if the rules want it tabbed and another window of
+        the same application is open, group them. Windows the user pulled out are left alone."""
+        w = self.windows.get(wid)
+        if not w or wid in self.member_of or wid in self.opted_out:
+            return []
+        if not self.rules.wants_tab(w.rclass, w.caption):
+            return []
+        rc = w.rclass.lower()
+        same = [o for o in self.windows.values()
+                if o.id != wid and o.rclass.lower() == rc and o.id not in self.opted_out
+                and not self.rules.matches_skip(o.rclass, o.caption)]
+        if not same:
+            return []
+        for o in same:                                   # prefer joining a group that already exists
+            gid = self.member_of.get(o.id)
+            if gid is not None:
+                g = self.groups[gid]
+                g.members.append(wid)
+                g.active = wid
+                self.member_of[wid] = gid
+                return [self._group_cmd(g)]
+        partner = same[0]
+        gid = self._next_gid
+        self._next_gid += 1
+        g = Group(gid, [partner.id, wid], wid)
+        self.groups[gid] = g
+        self.member_of[partner.id] = self.member_of[wid] = gid
+        cmd = self._group_cmd(g)
+        cmd["rectFrom"] = partner.id                     # the group takes the older window's place
+        return [cmd]
+
+    def auto_tab_all(self) -> list:
+        cmds: list = []
+        for wid in list(self.windows):
+            cmds += self.auto_tab(wid)
         return cmds

@@ -4,7 +4,7 @@
 const assert = require("assert");
 const { createMock } = require("./kwin_mock");
 
-const m = createMock({ gap: 8, margin: 8, ignoreClass: "krunner,plasmashell", ignoreTitle: "" });
+const m = createMock({ gap: 8, margin: 8, ignoreClass: "krunner,plasmashell", ignoreTitle: "", resizeEdges: true });
 const { win, add, remove, rect, id, tickN, poll } = m;
 const eq = (w, r, msg) => assert.deepStrictEqual(rect(w), r, msg);
 

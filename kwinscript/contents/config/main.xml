@@ -10,7 +10,7 @@
     </entry>
     <entry name="resizeEdges" type="Bool">
       <label>Dragging a tile's edge resizes the layout (otherwise it snaps back)</label>
-      <default>true</default>
+      <default>false</default>
     </entry>
     <entry name="insertInActive" type="Bool">
       <label>Open new windows next to the active window (otherwise in the shallowest tile)</label>

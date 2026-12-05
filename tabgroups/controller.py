@@ -5,6 +5,7 @@ Still Qt free. `ui` only needs: sync(model), set_overlay(zone, tab, tile), pin(g
 from __future__ import annotations
 
 from .model import Model
+from .rules import Rules
 
 
 class NullUI:
@@ -32,14 +33,17 @@ class Controller:
         if t == "snapshot":
             m.reset(ev.get("windows", []))
             self.need_snapshot = False
+            cmds += m.auto_tab_all()
         elif t == "hello":                  # the script (re)loaded: it has forgotten the settings
             self._queue_config()
         elif t == "added":
             m.add_window(ev["id"], ev.get("caption", ""), ev.get("rclass", ""))
+            cmds += m.auto_tab(ev["id"])
         elif t == "removed":
             cmds += m.remove_window(ev["id"])
         elif t == "caption":
-            m.set_caption(ev["id"], ev.get("caption", ""))
+            if m.set_caption(ev["id"], ev.get("caption", "")):
+                cmds += m.auto_tab(ev["id"])        # a title may start to match an Auto tab rule
         elif t == "activated":              # Alt-Tab / taskbar picked a hidden member
             cmds += m.activate(ev["id"])
         elif t == "target":                 # drop targets are on offer: which, and which one is hot
@@ -67,6 +71,12 @@ class Controller:
         """kwinrc changed (or was read for the first time): pass the settings on."""
         self.config_values = dict(values)
         self._queue_config()
+        rules = Rules.from_values(values)
+        if rules != self.model.rules:
+            self.model.rules = rules
+            if not self.need_snapshot:
+                self.outbox += self.model.auto_tab_all()
+            self.ui.sync(self.model)
 
     def ui_activate(self, wid: str) -> None:
         self.outbox += self.model.activate(wid)
@@ -84,6 +94,9 @@ class Controller:
     def ui_tab_released(self) -> None:
         self.outbox.append({"c": "followStop"})
         self.ui.unpin()
+        self.ui.sync(self.model)
+
+    def ui_resync(self) -> None:
         self.ui.sync(self.model)
 
     def ui_dissolve_all(self) -> None:

@@ -7,18 +7,21 @@ finds (by title) and places. The app only decides what they show.
 from __future__ import annotations
 
 import json
+import os
 import signal
 import sys
 import traceback
 
 from PySide6.QtCore import ClassInfo, QObject, QPointF, QRectF, Qt, QTimer, Slot
-from PySide6.QtDBus import QDBusConnection
+from PySide6.QtDBus import QDBusConnection, QDBusInterface
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QGuiApplication, QIcon, QPainter, QPainterPath, QPen, QPolygonF
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon, QWidget
 
 from .controller import Controller
 from .kwinrc import kwinrc_path, read_settings
+from .settings import Settings
 from .style import Style, parse_style
+from .themecolours import theme_colour
 
 SERVICE = "org.kwintabgroups.App"
 IFACE = "org.kwintabgroups.App"
@@ -46,6 +49,8 @@ class BarWindow(QWidget):
         self._detached = False
         self._press_x = 0.0
         self._cur_x = 0.0
+        self.ghost = False            # a bar whose group is gone but which still holds the mouse grab: draws nothing
+        self.on_closed = None         # set by QtUI: called when the system closes this window
 
     def set_style(self, style: Style) -> None:
         self.look = style
@@ -69,6 +74,8 @@ class BarWindow(QWidget):
 
     # ---- painting -----------------------------------------------------------
     def paintEvent(self, _event) -> None:
+        if self.ghost:
+            return
         st = self.look
         h = st.bar_height
         p = QPainter(self)
@@ -79,8 +86,7 @@ class BarWindow(QWidget):
             return QColor(hexv) if hexv else fallback
 
         win = pal.window().color()
-        dark = win.lightness() < 128          # dark theme: step lighter instead of darker
-        bg = col(st.bar_background, win.darker(140) if dark else win.darker(125))
+        bg = col(st.bar_background, theme_colour("barBackground", pal))
         bg.setAlphaF(bg.alphaF() * st.bar_opacity / 100)
         if bg.alpha() > 0:
             p.setPen(Qt.NoPen)
@@ -107,9 +113,9 @@ class BarWindow(QWidget):
             elif is_active:
                 fill = col(st.tab_active_background, win)
             elif i == self.hover:
-                fill = col(st.tab_hover_background, win.lighter(125) if dark else win.darker(103))
+                fill = col(st.tab_hover_background, theme_colour("tabHoverBackground", pal))
             else:
-                fill = col(st.tab_inactive_background, win.lighter(112) if dark else win.darker(108))   # a real colour, clearly apart from the bar
+                fill = col(st.tab_inactive_background, theme_colour("tabInactiveBackground", pal))   # a real colour, clearly apart from the bar
             if fill.alpha() > 0:
                 p.setPen(Qt.NoPen)
                 p.setBrush(fill)
@@ -262,8 +268,12 @@ class BarWindow(QWidget):
         self.hover = -1
         self.update()
 
-    def closeEvent(self, e) -> None:  # Alt+F4 on a bar must not kill the group's UI
-        e.ignore()
+    def closeEvent(self, e) -> None:
+        # The system asks windows to close at logout and shutdown, so a bar must never refuse
+        # (a refusing bar once stopped logout). If the group is still alive the bar comes back.
+        e.accept()
+        if self.on_closed:
+            self.on_closed(self.gid)
 
 
 class OverlayWindow(QWidget):
@@ -326,6 +336,7 @@ class QtUI:
         self.ctrl: Controller | None = None
         self.bars: dict[int, BarWindow] = {}
         self.pinned: int | None = None
+        self.closing = False          # set once we are quitting: bars must not come back
         self._sig = None
         self.look = Style()
         self.overlays = {k: OverlayWindow(k) for k in ("tab", "tile")}
@@ -354,18 +365,25 @@ class QtUI:
             bar = self.bars.get(gid)
             if bar is None:
                 bar = self.bars[gid] = BarWindow(gid, self.ctrl)
+                bar.on_closed = self._bar_closed
                 bar.set_style(self.look)
                 bar.show()
             tabs = []
             for m in g.members:
                 w = model.windows.get(m)
                 tabs.append((m, w.caption if w else "", w.rclass if w else ""))
+            bar.ghost = False
             bar.set_tabs(tabs, g.active)
         for gid in list(self.bars):
-            if gid not in model.groups and gid != self.pinned:
-                bar = self.bars.pop(gid)
-                bar.hide()
-                bar.deleteLater()
+            if gid in model.groups:
+                continue
+            if gid == self.pinned:                    # keeps the mouse grab, but the dragged tab is gone: show nothing
+                self.bars[gid].ghost = True
+                self.bars[gid].set_tabs([], None)
+                continue
+            bar = self.bars.pop(gid)
+            bar.hide()
+            bar.deleteLater()
 
     def apply_style(self, style: Style) -> None:
         if style == self.look:
@@ -375,6 +393,14 @@ class QtUI:
             bar.set_style(style)
         for o in self.overlays.values():
             o.set_style(style)
+
+    def _bar_closed(self, gid: int) -> None:
+        """The system closed a bar (Alt+F4, or logout). If its group lives on, draw it again shortly."""
+        self.bars.pop(gid, None)
+        if self.closing:
+            return
+        self._sig = None
+        QTimer.singleShot(2000, lambda: self.ctrl and not self.closing and self.ctrl.ui_resync())
 
     def pin(self, gid: int) -> None:
         self.pinned = gid
@@ -396,9 +422,10 @@ class QtUI:
 class Bridge(QObject):
     """What the KWin script talks to: one method, JSON in, JSON list of commands out."""
 
-    def __init__(self, ctrl: Controller) -> None:
+    def __init__(self, ctrl: Controller, show_settings=None) -> None:
         super().__init__()
         self.ctrl = ctrl
+        self.show_settings = show_settings
 
     @Slot(str, result=str)
     def Event(self, payload: str) -> str:
@@ -408,50 +435,94 @@ class Bridge(QObject):
             traceback.print_exc()
             return "[]"
 
+    @Slot()
+    def DissolveAll(self) -> None:
+        self.ctrl.ui_dissolve_all()
+
+    @Slot()
+    def ShowSettings(self) -> None:
+        if self.show_settings:
+            self.show_settings()
+
+
+def _app_icon() -> QIcon:
+    here = os.path.dirname(os.path.abspath(__file__))
+    for p in (os.path.join(here, "..", "icons", "kwin-tabgroups.svg"),
+              os.path.expanduser("~/.local/share/icons/hicolor/scalable/apps/kwin-tabgroups.svg")):
+        if os.path.exists(p):
+            return QIcon(p)
+    return QIcon.fromTheme("kwin-tabgroups", QIcon.fromTheme("view-group", QIcon.fromTheme("window")))
+
 
 def main() -> int:
-    app = QApplication(sys.argv)
+    want_settings = "--settings" in sys.argv
+    app = QApplication(sys.argv[:1])
     QGuiApplication.setDesktopFileName("kwin-tabgroups")  # becomes the Wayland app_id
     app.setApplicationName("kwin-tabgroups")
     app.setQuitOnLastWindowClosed(False)
 
     bus = QDBusConnection.sessionBus()
     if not bus.registerService(SERVICE):
+        if want_settings:   # already running: ask it to open its settings window
+            QDBusInterface(SERVICE, "/App", "", bus).call("ShowSettings")
+            return 0
         print("kwin-tabgroups is already running", file=sys.stderr)
         return 1
 
+    from .settings_window import SettingsWindow
+
+    settings = Settings()
+    settings.load(migrate_from=read_settings(kwinrc_path()))
+    icon = _app_icon()
     ui = QtUI()
     ctrl = Controller(ui)
     ui.ctrl = ctrl
-    bridge = Bridge(ctrl)
+    win = SettingsWindow(settings, icon)
+
+    def push() -> None:
+        values = settings.as_strings()
+        ui.apply_style(parse_style(values))
+        ctrl.ui_config(values)
+
+    win.applied.connect(push)
+    push()
+    bridge = Bridge(ctrl, win.present)
     bus.registerObject("/App", bridge, QDBusConnection.RegisterOption.ExportAllSlots)
+
+    quitting: list = []
+
+    def quit_now(*_a) -> None:
+        # Hand every hidden window back first (the script gets the command on its next poll, 50 ms),
+        # otherwise tabs stay minimised and the next start finds a mess.
+        if quitting:
+            return
+        quitting.append(1)
+        ui.closing = True
+        ctrl.ui_dissolve_all()
+        QTimer.singleShot(700, app.quit)
+        QTimer.singleShot(2000, lambda: os._exit(0))    # never hang on the way out
+
+    app.commitDataRequest.connect(lambda *_: setattr(ui, "closing", True))
 
     tray = None
     if QSystemTrayIcon.isSystemTrayAvailable():
-        tray = QSystemTrayIcon(QIcon.fromTheme("view-group", QIcon.fromTheme("window")), app)
+        tray = QSystemTrayIcon(icon, app)
         menu = QMenu()
+        menu.addAction("Settings…", win.present)
+        menu.addSeparator()
         menu.addAction("Dissolve all groups", ctrl.ui_dissolve_all)
-        menu.addAction("Quit", app.quit)
+        menu.addSeparator()
+        menu.addAction("Quit", quit_now)
         tray.setContextMenu(menu)
         tray.setToolTip("Window tab groups")
+        tray.activated.connect(lambda r: win.present() if r == QSystemTrayIcon.ActivationReason.Trigger else None)
         tray.show()
 
-    last_settings: dict = {"v": None}
+    if want_settings:
+        QTimer.singleShot(0, win.present)
 
-    def relay_settings() -> None:   # KWin does not refresh a script's settings, so we pass them on
-        values = read_settings(kwinrc_path())
-        if values != last_settings["v"]:
-            last_settings["v"] = values
-            ui.apply_style(parse_style(values))
-            ctrl.ui_config(values)
-
-    relay_settings()
-    settings_timer = QTimer()
-    settings_timer.timeout.connect(relay_settings)
-    settings_timer.start(1000)
-
-    signal.signal(signal.SIGINT, lambda *_: app.quit())
-    signal.signal(signal.SIGTERM, lambda *_: app.quit())
+    signal.signal(signal.SIGINT, quit_now)
+    signal.signal(signal.SIGTERM, quit_now)
     keepalive = QTimer()  # lets Python run its signal handlers
     keepalive.start(300)
     keepalive.timeout.connect(lambda: None)

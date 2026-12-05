@@ -3,7 +3,7 @@
 #   ./install.sh                 install, start now, start at every login
 #   ./install.sh --no-autostart  install and start now, but not at login
 # After this the source folder is no longer needed.
-# Needs: python3 with venv support, kpackagetool6, kwriteconfig6, qdbus6 (normal Kubuntu/Plasma 6).
+# Needs: python3 with venv, kpackagetool6, kwriteconfig6, qdbus6 (normal Kubuntu/Plasma 6).
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 data="${XDG_DATA_HOME:-$HOME/.local/share}"
@@ -21,8 +21,21 @@ done
 say() { printf '\n== %s\n' "$*"; }
 kq() { qdbus6 org.kde.KWin "$@"; }
 
+say "Checking prerequisites"
+missing=0
+for c in python3 kpackagetool6 kwriteconfig6 kreadconfig6 qdbus6; do
+    command -v "$c" >/dev/null || { echo "missing: $c" >&2; missing=1; }
+done
+python3 -c "import venv, ensurepip" 2>/dev/null || { echo "missing: python3-venv (sudo apt install python3-venv)" >&2; missing=1; }
+[ "$missing" = 0 ] || exit 1
+[ "${XDG_SESSION_TYPE:-}" = "wayland" ] || echo "Note: this is not a Wayland session (XDG_SESSION_TYPE=${XDG_SESSION_TYPE:-unset}); the tool is built for Plasma on Wayland."
+
 say "Stopping any running copy"
+# Ask a running app to hand every hidden tab window back first (older versions ignore this).
+qdbus6 org.kwintabgroups.App /App DissolveAll >/dev/null 2>&1 && sleep 1
 pkill -f "python.*-m tabgroups" 2>/dev/null || true
+for _ in 1 2 3 4 5 6; do pgrep -f "python.*-m tabgroups" >/dev/null || break; sleep 0.5; done
+pkill -9 -f "python.*-m tabgroups" 2>/dev/null || true
 kq /Scripting org.kde.kwin.Scripting.unloadScript kwintabgroups >/dev/null 2>&1 || true
 
 say "Installing the app to $app"
@@ -31,7 +44,7 @@ rm -rf "$app/tabgroups"
 cp -r "$here/tabgroups" "$app/tabgroups"
 find "$app/tabgroups" -name __pycache__ -prune -exec rm -rf {} +
 if [ ! -x "$app/venv/bin/python" ]; then
-    python3 -m venv "$app/venv" || { echo "python3-venv is missing: sudo apt install python3-venv" >&2; exit 1; }
+    python3 -m venv "$app/venv"
 fi
 "$app/venv/bin/pip" install -q --upgrade pip >/dev/null 2>&1 || true
 "$app/venv/bin/pip" install -q PySide6-Essentials
@@ -43,12 +56,28 @@ exec "$app/venv/bin/python" -m tabgroups "\$@"
 LAUNCH
 chmod +x "$bin/kwin-tabgroups"
 
-say "Installing the KWin script"
-if kpackagetool6 --type=KWin/Script --list 2>/dev/null | grep -q 'kwintabgroups'; then
-    kpackagetool6 --type=KWin/Script --upgrade "$here/kwinscript"
+say "Icon and menu entry"
+mkdir -p "$data/icons/hicolor/scalable/apps" "$data/applications"
+cp "$here/icons/kwin-tabgroups.svg" "$data/icons/hicolor/scalable/apps/kwin-tabgroups.svg"
+gtk-update-icon-cache -q -t "$data/icons/hicolor" 2>/dev/null || true
+sed "s#@BIN@#$bin#g" "$here/packaging/kwin-tabgroups.desktop" > "$data/applications/kwin-tabgroups.desktop"
+update-desktop-database "$data/applications" 2>/dev/null || true
+kbuildsycoca6 >/dev/null 2>&1 || true
+auto="$conf/autostart/kwin-tabgroups.desktop"
+if [ "$autostart" = 1 ]; then
+    mkdir -p "$(dirname "$auto")"
+    sed "s#@BIN@#$bin#g" "$here/packaging/kwin-tabgroups.desktop" > "$auto"
 else
-    kpackagetool6 --type=KWin/Script --install "$here/kwinscript"
+    rm -f "$auto"
 fi
+
+say "Installing the KWin script"
+# Remove in this order so no stale copy stays loaded: disable, reconfigure, unload, remove.
+kwriteconfig6 --file kwinrc --group Plugins --key kwintabgroupsEnabled false
+kq /KWin reconfigure >/dev/null 2>&1 || true
+kq /Scripting org.kde.kwin.Scripting.unloadScript kwintabgroups >/dev/null 2>&1 || true
+kpackagetool6 --type=KWin/Script --remove kwintabgroups >/dev/null 2>&1 || true
+kpackagetool6 --type=KWin/Script --install "$here/kwinscript"
 kwriteconfig6 --file kwinrc --group Plugins --key kwintabgroupsEnabled true
 # This script tiles windows itself; Polonium would fight it.
 if [ "$(kreadconfig6 --file kwinrc --group Plugins --key poloniumEnabled 2>/dev/null)" = "true" ]; then
@@ -63,40 +92,17 @@ if [ "$(kq /Scripting org.kde.kwin.Scripting.isScriptLoaded kwintabgroups 2>/dev
     kq /Scripting org.kde.kwin.Scripting.start >/dev/null 2>&1 || true
 fi
 
-say "Menu entry and autostart"
-entry="[Desktop Entry]
-Type=Application
-Name=Window Tab Groups
-Comment=Tab groups and tiling for windows
-Exec=$bin/kwin-tabgroups
-Icon=preferences-system-windows
-Terminal=false
-Categories=Utility;
-StartupWMClass=kwin-tabgroups
-StartupNotify=false"
-mkdir -p "$data/applications"
-printf '%s\n' "$entry" > "$data/applications/kwin-tabgroups.desktop"
-update-desktop-database "$data/applications" 2>/dev/null || true
-kbuildsycoca6 >/dev/null 2>&1 || true
-auto="$conf/autostart/kwin-tabgroups.desktop"
-if [ "$autostart" = 1 ]; then
-    mkdir -p "$(dirname "$auto")"
-    printf '%s\n' "$entry" > "$auto"
-else
-    rm -f "$auto"
-fi
-
 say "Starting the app"
 nohup "$bin/kwin-tabgroups" >"$app/app.log" 2>&1 &
 sleep 2
-running=0
-if pgrep -f "python.*-m tabgroups" >/dev/null; then running=1; echo "Running."; else echo "The app did not start; see $app/app.log" >&2; fi
+if pgrep -f "python.*-m tabgroups" >/dev/null; then running=1; echo "Running."; else running=0; echo "The app did not start; see $app/app.log" >&2; fi
 
 cat <<MSG
 
-Done. $([ "$running" = 1 ] && echo "The script is loaded and the app is running: nothing else to do." || echo "The script is loaded, but the app is not running yet: check the log below.")
- - Settings: System Settings > Window Management > KWin Scripts > configure button.
- - App menu entry: "Window Tab Groups". Tray icon: dissolve groups / quit.
+Done. $([ "$running" = 1 ] && echo "Nothing else to do." || echo "The app is not running yet: check $app/app.log")
+ - Settings: click the tray icon, or run: kwin-tabgroups --settings
+   (also in the app menu: "Window Tab Groups").
+ - Settings are stored in ~/.config/kwin-tabgroups/settings.json
  - $([ "$autostart" = 1 ] && echo "Starts at every login." || echo "Not started at login (re-run without --no-autostart).")
  - Logs: journalctl --user -b | grep -i tabgroups     and     $app/app.log
  - Remove everything: ./uninstall.sh

@@ -81,6 +81,7 @@ function createMock(config = {}) {
     id: (w) => String(w.internalId),
     rect: (w) => [w.frameGeometry.x, w.frameGeometry.y, w.frameGeometry.width, w.frameGeometry.height],
     last: (t) => sent.filter((e) => e.t === t).pop(),
+    reply(cmds) { nextReply = cmds; },     // what the app answers to the next event the script sends
     poll(cmds = []) { nextReply = cmds; clock += 50; m.timer(50).timeout.emit(); },
     tickN(n, ms = 25) { const t = m.timer(25); for (let i = 0; i < n; i++) { clock += ms; t.timeout.emit(); } },
     pollConfig() { clock += 2000; m.timer(2000).timeout.emit(); },

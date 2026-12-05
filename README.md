@@ -4,12 +4,14 @@ Window **tab groups** and **tiling** for KDE Plasma 6 on Wayland (Kubuntu and fr
 
 - **Tab groups** (like Groupy/Stardock): drag one window onto another and they share one tab bar.
   The windows stay ordinary, independent windows: nothing is embedded or reparented.
-- **Binary tiling** (like Polonium): windows tile automatically; drag to rearrange; drag an edge to resize.
+- **Binary tiling** (like Polonium): windows tile automatically (1, 1/2, 1/4 …); drag to rearrange.
+- **Auto tab:** list the programs that should tab together (qBittorrent and its dialogs, several Konsole windows …) and new windows join automatically.
 - One program does both, so grouping and tiling never fight each other. **Turn Polonium off.**
-- All settings, including tab style and colours, live in System Settings, KWin Scripts.
+- All settings, including tab style and colours, live in the app's own settings window (tray icon).
 
-> Status: works on the author's Kubuntu / Plasma 6 / Wayland machine. Multi-monitor and virtual
-> desktops are lightly tested. Bug reports are welcome.
+> Status: version 0.5.0. Works on the author's Kubuntu / Plasma 6 / Wayland machine. Multi-monitor and virtual
+> desktops are lightly tested. Bug reports are welcome. See `CHANGELOG.md`; the story of why this is a
+> Python app plus a small KWin script is in `docs/KWIN-ONLY-EXPERIMENTS.md`.
 
 ## Install
 
@@ -17,8 +19,8 @@ Needs Plasma 6 (KWin 6), Python 3 with venv (`sudo apt install python3-venv`), a
 Plasma install (`kpackagetool6`, `kwriteconfig6`, `qdbus6`).
 
 ```
-git clone https://github.com/SteveJohnSteele/kwin-tabgroups
-cd kwin-tabgroups
+git clone https://github.com/SteveJohnSteele/kwin-tabs-and-tiling
+cd kwin-tabs-and-tiling
 ./install.sh                  # or ./install.sh --no-autostart
 ```
 
@@ -34,19 +36,20 @@ autostart entry, and starts the app. Re-run it to upgrade. `./uninstall.sh` remo
 - **Reorder tabs:** drag inside the bar. **Minimise** a group's window to minimise the whole group.
 - **Shortcuts** (rebindable in System Settings, Shortcuts): `Meta+Shift+T` toggles tiling,
   `Meta+Shift+F` floats or re-tiles the active window or group.
-- **Settings:** System Settings, Window Management, KWin Scripts, configure button next to
-  "Window Tab Groups and Tiling": tiling, ignore rules (**Ignore Window Classes**, **Ignore Window
-  Captions**), drag behaviour, tab bar style, colours. Tab style needs the app running.
-- **Tray icon:** dissolve all groups, quit.
+- **Settings:** tray icon (left click), the app menu entry "Window Tab Groups", or `kwin-tabgroups --settings`:
+  tiling, rules, drag behaviour, tab bar style, colours.
+- **Tray icon:** settings, dissolve all groups, quit. Quit and uninstall first hand every hidden tab window back.
+- **Auto tab:** see below.
 
 ## Troubleshooting
 
 - Logs: `journalctl --user -b | grep -i tabgroups` (script) and `~/.local/share/kwin-tabgroups/app.log` (app).
-- KWin does not tell scripts when settings change, so the app reads `kwinrc` once a second and
-  passes values on. If a setting seems stale, toggle the script off and on.
+- Settings are saved by the app and sent to the KWin script at once. Old settings from the KWin settings
+  page (0.4.x) are imported the first time.
 - Still tiling after you removed it? KWin keeps loaded scripts in memory:
   `qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.unloadScript kwintabgroups`, or log out and in.
-- If the app stops, the script releases all groups after 3 s. Hidden members stay minimised; restore them from the taskbar.
+- If the app is killed, the script releases all groups after 3 s. Hidden members stay minimised; restore them from the taskbar. A normal Quit, the installer and the uninstaller avoid this.
+- KWin's own screen-edge tiling and Polonium both fight this tool over window placement; keep Polonium off.
 
 ## How it works
 
@@ -143,7 +146,7 @@ The layout rules are copied from Polonium's binary tree engine (`src/engine/layo
   releases the other member's tile; dissolving a group lets its members share the tile.
 - **Released over no target**, a tiled window snaps back into its tile; dropped on another screen
   it joins that screen's layout. Closing a window gives its space to its sibling.
-- **Drag an edge** to resize: the split ratio of that edge is updated and the others follow.
+- **Edges:** by default the layout is fixed (1, 1/2, 1/4 …) and dragging an edge snaps back when you let go. Turn on "Dragging a tile's edge resizes the layout" to resize splits.
 - **One layout per screen and virtual desktop.**
 - **Not tiled:** minimised, fullscreen, dialogs, windows that cannot be resized, and anything that
   matches an ignore rule.
@@ -153,31 +156,38 @@ The layout rules are copied from Polonium's binary tree engine (`src/engine/layo
   matches one is never tiled, so the shortcut does nothing for it. A whole tab
   group floats and tiles as one.
 
-**Settings** (System Settings, Window Management, KWin Scripts, configure button next to
-"Window Tab Groups and Tiling"; five tabs):
+**Settings** (the app's settings window, one page per topic):
 
-- *Tiling*: tiling on/off, edge-drag resizing, open new windows next to the active window, new
+- *Tiling*: tiling on/off, edge-drag resizing (off by default), open new windows next to the active window, new
   windows before/after the tile they split, gap between tiles, margin per screen side.
-- *Ignore rules*: **Ignore Window Classes** and **Ignore Window Captions** (comma separated, not
-  case sensitive; classes match the resource class or name, captions match any part of the title).
+- *Rules*: **Do not tile** (the old ignore list), **Auto tab** and **Do not auto tab**, each with Window Classes and
+  Window Captions (comma separated, not case sensitive; a class must match the whole resource class or name,
+  captions match any part of the title).
 - *Dragging*: hover delay before targets appear, target colours, opacity (the tab strip is as tall as the tab bar).
 - *Tab bar*: height, tab shape (rounded, square), corner radius, bar background corners (top, all four, square) and opacity (0 = transparent), spacing, widest tab, accent
   line position and thickness, font size, bold active tab, text alignment, icons, separators.
 - *Colours*: bar, active/inactive/hovered tab, text, accent and separator colours as hex
   (`#3daee9`); empty means the theme's colour.
 
-The settings page is generated from one table: edit `tools/gen_config.py` and run
-`python3 tools/gen_config.py` to rewrite `main.xml` and `config.ui`. Keys must match `main.js` and
-`tabgroups/style.py`.
+**Settings live in the app.** Open them from the tray icon (left click), the tray menu, the app menu
+entry "Window Tab Groups", or `kwin-tabgroups --settings`. They are saved in
+`~/.config/kwin-tabgroups/settings.json`; the app applies them at once and relays them to the KWin
+script. On first start after upgrading, values from the old KWin settings page (`kwinrc`, group
+`Script-kwintabgroups`) are imported once. The table of settings is `tabgroups/spec.py`; keys must
+match `main.js` and `tabgroups/style.py` (a test checks this).
 
-KWin hands a script a cached copy of its settings that does not refresh after Apply, so **the app
-reads `kwinrc` itself (group `Script-kwintabgroups`, checked every second) and relays the values to
-the script**, which also asks for them again whenever it reloads. Consequences: setting changes
-apply within about a second *while the app is running*; without the app, the script only sees the
-values KWin loaded with it. The same keys can be set from a terminal, e.g.
-`kwriteconfig6 --file kwinrc --group Script-kwintabgroups --key gap 4`. Tab bar and colour options
-are applied by the app itself (it draws the bars), so they need the app running.
 
+## Auto tab
+
+On the Rules page, list the classes (or part of a title) of programs that should be tabbed
+automatically, for example `org.qbittorrent.qBittorrent`. When such a window opens and another
+window of the same program is already open, it joins that window's group as a tab; dialogs
+count too. Windows that match **Do not auto tab** are skipped, and a window you pull out of a
+group by hand is never tabbed again. An empty Auto tab list means the feature is off.
+
+A new window gets no tile of its own until the app has checked these rules, so a window that becomes a tab
+never shrinks or moves the group it joins. To find a program's class: Alt+F3 on its window, More Actions,
+Window Properties ("Window class"). Examples: `org.kde.konsole`, `org.qbittorrent.qBittorrent`.
 
 ## Development
 
@@ -185,7 +195,7 @@ are applied by the app itself (it draws the bars), so they need the app running.
 python3 -m unittest discover -s tests     # model, controller, style
 node tests/mock_kwin.js                   # group logic against a fake KWin
 node tests/test_tiling.js                 # tiling logic against a fake KWin
-python3 tools/gen_config.py               # regenerate the settings page (main.xml, config.ui) from one table
+node tests/test_autotab_tiling.js         # auto tab does not move groups
 ```
 
 `run.sh` runs the app straight from this folder (own `.venv`) for development.
@@ -196,6 +206,8 @@ python3 tools/gen_config.py               # regenerate the settings page (main.x
 - Group tiles follow their active window's screen and desktop only.
 - No persistence of groups across restarts; fractional-scaling HiDPI is untested.
 - Escape-cancelled drags that were showing a target still drop there.
+- Auto tab by caption only works once the window has its title (class rules are the reliable way).
+- Tab bars do not scroll yet: with many tabs they just get narrower (planned).
 - Tiling and drag logic are tested against a mocked KWin plus manual use, not an automated real-KWin suite.
 
 ## License

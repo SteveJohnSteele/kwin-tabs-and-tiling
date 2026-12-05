@@ -3,12 +3,11 @@
         "Id": "kwintabgroups",
         "Name": "Window Tab Groups and Tiling",
         "Description": "Tiling and tab groups for windows. Works together with the kwin-tabgroups app; tiling works on its own.",
-        "Icon": "preferences-system-windows",
+        "Icon": "kwin-tabgroups",
         "License": "GPL-3.0-or-later",
-        "Version": "0.4.0"
+        "Version": "0.5.0"
     },
     "X-Plasma-API": "javascript",
     "X-Plasma-MainScript": "code/main.js",
-    "X-KDE-ConfigModule": "kwin/effects/configs/kcm_kwin4_genericscripted",
     "KPackageStructure": "KWin/Script"
 }
