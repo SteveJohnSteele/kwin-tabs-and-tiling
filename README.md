@@ -9,7 +9,7 @@ Window **tab groups** and **tiling** for KDE Plasma 6 on Wayland (Kubuntu and fr
 - One program does both, so grouping and tiling never fight each other. **Turn Polonium off.**
 - All settings, including tab style and colours, live in the app's own settings window (tray icon).
 
-> Status: version 0.5.1. Works on the author's Kubuntu / Plasma 6 / Wayland machine. Multi-monitor is untested
+> Status: version 0.5.2. Works on the author's Kubuntu / Plasma 6 / Wayland machine. Multi-monitor is untested
 > and virtual desktops are lightly tested. Bug reports are welcome. See `CHANGELOG.md`; the story of why this is a
 > Python app plus a small KWin script is in `docs/KWIN-ONLY-EXPERIMENTS.md`.
 

@@ -424,9 +424,29 @@ function reevaluate(w) {
 var followingGroup = false;
 // The visible tab of a group was sent to another desktop or screen: the bar, the hidden tabs and the
 // group's tile all go with it (otherwise the bar stays behind and the other tabs reappear on the old desktop).
+function deskSig(w) {
+    try {
+        if (w.onAllDesktops) return "all";
+        return (w.desktops || []).map(function (d) { return String(d.id); }).sort().join(",");
+    } catch (e) { return ""; }
+}
+// Every window of a group, and its bar, belong on the active window's desktop. If any does not (a tab was
+// dragged to another desktop in Overview, say), bring it back in line.
+function reconcileGroup(gid) {
+    var g = groups[gid], a = g && findWindow(g.active);
+    if (!a) return;
+    var sig = deskSig(a), bad = false;
+    g.members.map(findWindow).concat([findBar(gid)]).forEach(function (m) { if (m && deskSig(m) !== sig) bad = true; });
+    if (bad) groupFollows(a);
+}
 function groupFollows(w) {
     var id = idOf(w), gid = memberOf[id], g = groups[gid];
-    if (!g || g.active !== id || followingGroup) return;
+    if (!g || followingGroup) return;
+    if (g.active !== id) {                          // a hidden tab was moved on its own: it goes back to the group's desktop
+        var act = findWindow(g.active);
+        if (act && deskSig(act) !== deskSig(w)) reconcileGroup(gid);
+        return;
+    }
     if ((session && session.id === id) || (moveInfo && moveInfo.id === id)) return;
     followingGroup = true;
     try {
@@ -464,6 +484,7 @@ function groupFollows(w) {
 // The layout of a desktop is applied when you arrive on it: KWin does not resize windows that are on a
 // desktop you are not looking at, so a group sent there would otherwise keep its old size until clicked.
 function onArriveAtDesktop() {
+    Object.keys(groups).forEach(reconcileGroup);        // fix any window or bar that is on the wrong desktop
     var cur = workspace.currentDesktop;
     Object.keys(trees).forEach(function (k) {
         var t = trees[k];
@@ -1153,6 +1174,11 @@ function onDragStarted(w) {
                    groupDrag: isGroup, canTile: canTile });
 }
 function onDragFinished(w) {
+    dragFinished(w);
+    var gid = memberOf[idOf(w)];
+    if (gid !== undefined) reconcileGroup(gid);      // it may have been dropped on another desktop (Overview)
+}
+function dragFinished(w) {
     var id = idOf(w), info = moveInfo, handled = false;
     moveInfo = null;
     if (session && session.id === id && !session.synthetic) handled = !!finishSession();   // dropped on a target

@@ -1,7 +1,10 @@
 # Changelog
 
+## 0.5.2 (2026-12-05)
+- A window dragged to another desktop on its own (in Overview) no longer leaves its bar and tabs behind: every window and bar of a group is brought back to the active tab's desktop when the drag ends and when you switch desktops.
+
 ## 0.5.1 (2026-12-05)
-- A tab group now follows its visible tab to another desktop or screen: the bar and the hidden tabs go with it and the layout on the old desktop closes up.
+- A tab group now follows its visible tab to another desktop (other screens are untested): the bar and the hidden tabs go with it and the layout on the old desktop closes up.
 
 ## 0.5.0 (2026-12-05)
 - Settings moved from KWin's script page into the Python app: own settings window, stored in
