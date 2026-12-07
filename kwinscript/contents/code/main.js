@@ -1,5 +1,5 @@
 /*
- * kwin-tabgroups bridge. Runs inside KWin as an ordinary KWin script (the same
+ * tabs-and-tiling bridge. Runs inside KWin as an ordinary KWin script (the same
  * mechanism Polonium uses); KWin itself is not modified.
  *
  * The standalone Qt app owns the group model and the tab bars. This script is
@@ -13,21 +13,21 @@
  * Tiling and grouping share one idea: the tiler lays out *units*. A unit is a
  * free window, or a whole tab group (which fills one tile, bar included).
  *
- * Transport: one D-Bus method, org.kwintabgroups.App.Event(json) -> json list of
+ * Transport: one D-Bus method, org.tabsandtiling.App.Event(json) -> json list of
  * commands. A 50 ms poll collects commands the app wants to send unprompted.
  */
 "use strict";
 
-var SERVICE = "org.kwintabgroups.App";
+var SERVICE = "org.tabsandtiling.App";
 var PATH = "/App";
-var IFACE = "org.kwintabgroups.App";
+var IFACE = "org.tabsandtiling.App";
 
 var BAR_H = 30;              // tab bar height; follows the barHeight setting (the app reads the same setting)
 var POLL_MS = 50;
 var TICK_MS = 25;            // drag session update rate
 var CONFIG_MS = 2000;        // how often settings are re-read (KWin does not notify scripts)
 var DEAD_APP_MS = 3000;      // no reply from the app for this long => release all groups
-var OWN = "tabgroups";
+var OWN = "tabs-and-tiling";
 var DEFAULT_IGNORE_CLASS = "krunner,plasmashell,spectacle,org.kde.polkit-kde-authentication-agent-1";
 var AREA = (typeof KWin !== "undefined" && KWin && KWin.PlacementArea !== undefined) ? KWin.PlacementArea : 0;
 
@@ -41,7 +41,7 @@ var moveInfo = null;  // the interactive move/resize in progress: {id, mode: "mo
 var lastReply = Date.now();
 var starting = true;
 
-function log() { print("[tabgroups] " + Array.prototype.join.call(arguments, " ")); }
+function log() { print("[tabsandtiling] " + Array.prototype.join.call(arguments, " ")); }
 
 // ---- settings (System Settings > Window Management > KWin Scripts) --------------
 var cfg = { tilingEnabled: true, gap: 8, marginTop: 8, marginBottom: 8, marginLeft: 8, marginRight: 8,
@@ -122,9 +122,9 @@ function reapplyGroups() {
 function idOf(w) { return String(w.internalId); }
 function low(s) { return String(s || "").toLowerCase(); }
 function isOwn(w) { return low(w.resourceClass).indexOf(OWN) >= 0 || low(w.desktopFileName).indexOf(OWN) >= 0; }
-function isBar(w) { return isOwn(w) && String(w.caption).indexOf("tabgroups-bar:") === 0; }
+function isBar(w) { return isOwn(w) && String(w.caption).indexOf("tabsandtiling-bar:") === 0; }
 function barGid(w) { return parseInt(String(w.caption).split(":")[1], 10); }
-function isOverlay(w) { return isOwn(w) && String(w.caption).indexOf("tabgroups-overlay") === 0; }
+function isOverlay(w) { return isOwn(w) && String(w.caption).indexOf("tabsandtiling-overlay") === 0; }
 // Real application windows only: not our own bars/overlays, and not tooltips, popups, OSDs or
 // other short-lived windows (a decoration tooltip such as "Close" must never be tiled).
 function managed(w) {
@@ -159,7 +159,7 @@ function findBar(gid) {
 }
 function findOverlay(kind) {          // kind: "tab" or "tile"
     var l = workspace.windowList();
-    for (var i = 0; i < l.length; i++) if (isOverlay(l[i]) && String(l[i].caption) === "tabgroups-overlay:" + kind) return l[i];
+    for (var i = 0; i < l.length; i++) if (isOverlay(l[i]) && String(l[i].caption) === "tabsandtiling-overlay:" + kind) return l[i];
     return null;
 }
 
@@ -1152,7 +1152,7 @@ function checkOverlays() {
     lastOverlayAsk = now;
     var own = [];
     workspace.windowList().forEach(function (x) {
-        if (isOwn(x) || String(x.caption).indexOf("tabgroups") >= 0)
+        if (isOwn(x) || String(x.caption).indexOf("tabsandtiling") >= 0)
             own.push(JSON.stringify({ caption: String(x.caption), cls: String(x.resourceClass), file: String(x.desktopFileName) }));
     });
     log("overlay window missing (tab:", !!findOverlay("tab"), "tile:", !!findOverlay("tile"), "); our windows:", own.join(" "));

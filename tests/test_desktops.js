@@ -8,7 +8,7 @@ const A = add(win("A", [100, 100, 400, 300])); const B = add(win("B", [200, 200,
 const C = add(win("C", [300, 300, 400, 300])); const X = add(win("X", [10, 10, 300, 300]));
 m.load();
 poll([{ c: "group", gid: 1, members: [id(A), id(B), id(C)], active: id(A), rectFrom: id(A) }]);
-const bar = add(win("tabgroups-bar:1", [0, 0, 480, 30], { cls: "kwin-tabgroups" }));
+const bar = add(win("tabsandtiling-bar:1", [0, 0, 480, 30], { cls: "tabs-and-tiling" }));
 const d2 = { id: "d2" };
 A.desktops = [d2];                         // the user sends the visible tab to desktop 2
 A.desktopsChanged.emit();
@@ -31,7 +31,7 @@ console.log("desktop follow checks passed");
   const A2 = m2.add(m2.win("A", [100, 100, 400, 300])); const B2 = m2.add(m2.win("B", [200, 200, 400, 300]));
   m2.load();
   m2.poll([{ c: "group", gid: 1, members: [m2.id(A2), m2.id(B2)], active: m2.id(A2), rectFrom: m2.id(A2) }]);
-  const bar2 = m2.add(m2.win("tabgroups-bar:1", [0, 0, 480, 30], { cls: "kwin-tabgroups" }));
+  const bar2 = m2.add(m2.win("tabsandtiling-bar:1", [0, 0, 480, 30], { cls: "tabs-and-tiling" }));
   const d3 = { id: "d3" };
   // 1) the active window is dragged: KWin reports a move in progress while the desktop changes
   A2.move = true; A2.interactiveMoveResizeStarted.emit();

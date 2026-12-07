@@ -9,8 +9,8 @@ try:
     from PySide6.QtCore import QPoint, QPointF, Qt
     from PySide6.QtGui import QWheelEvent
     from PySide6.QtWidgets import QApplication
-    from tabgroups.ui import MARKER_W, BarWindow
-    from tabgroups.style import Style
+    from tabsandtiling.ui import MARKER_W, BarWindow
+    from tabsandtiling.style import Style
     HAVE_QT = True
 except Exception:  # pragma: no cover
     HAVE_QT = False

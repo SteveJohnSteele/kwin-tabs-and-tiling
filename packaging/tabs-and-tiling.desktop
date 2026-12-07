@@ -1,0 +1,16 @@
+[Desktop Entry]
+Type=Application
+Name=Tabs and Tiling
+GenericName=Tabs and tiling for windows
+Comment=Tab groups and tiling for windows (KDE Plasma 6, Wayland)
+Exec=@BIN@/tabs-and-tiling
+Icon=tabs-and-tiling
+Terminal=false
+Categories=Utility;Qt;KDE;
+StartupWMClass=tabs-and-tiling
+StartupNotify=false
+Actions=Settings;
+
+[Desktop Action Settings]
+Name=Settings
+Exec=@BIN@/tabs-and-tiling --settings

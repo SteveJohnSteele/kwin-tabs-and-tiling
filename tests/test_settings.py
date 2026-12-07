@@ -6,9 +6,9 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-from tabgroups import spec  # noqa: E402
-from tabgroups.settings import Settings, clean  # noqa: E402
-from tabgroups.style import parse_style  # noqa: E402
+from tabsandtiling import spec  # noqa: E402
+from tabsandtiling.settings import Settings, clean  # noqa: E402
+from tabsandtiling.style import parse_style  # noqa: E402
 
 ROOT = os.path.join(os.path.dirname(__file__), "..")
 
@@ -105,8 +105,8 @@ class SettingsTest(unittest.TestCase):
 class SpecTest(unittest.TestCase):
     def test_every_setting_is_read_by_the_script_or_the_style_code(self):
         js = open(os.path.join(ROOT, "kwinscript", "contents", "code", "main.js"), encoding="utf-8").read()
-        style = open(os.path.join(ROOT, "tabgroups", "style.py"), encoding="utf-8").read()
-        python_only = open(os.path.join(ROOT, "tabgroups", "rules.py"), encoding="utf-8").read()
+        style = open(os.path.join(ROOT, "tabsandtiling", "style.py"), encoding="utf-8").read()
+        python_only = open(os.path.join(ROOT, "tabsandtiling", "rules.py"), encoding="utf-8").read()
         for key in spec.defaults():
             self.assertTrue(re.search(r'"%s"' % key, js) or re.search(r'"%s"' % key, style)
                             or re.search(r'"%s"' % key, python_only),
@@ -116,7 +116,7 @@ class SpecTest(unittest.TestCase):
         d = Settings(os.devnull)
         d.load()
         st = parse_style(d.as_strings())
-        from tabgroups.style import Style
+        from tabsandtiling.style import Style
         self.assertEqual(st, Style())
 
 

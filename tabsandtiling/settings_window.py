@@ -1,4 +1,4 @@
-"""The settings window. Built from tabgroups.spec, so a new setting needs one line in the spec."""
+"""The settings window. Built from tabsandtiling.spec, so a new setting needs one line in the spec."""
 from __future__ import annotations
 
 from PySide6.QtCore import QEvent, Qt, Signal
@@ -7,7 +7,8 @@ from PySide6.QtWidgets import (QCheckBox, QColorDialog, QComboBox, QDialog, QDia
                                QHBoxLayout, QLabel, QLineEdit, QPushButton, QSpinBox, QTabWidget, QVBoxLayout,
                                QWidget)
 
-from . import spec
+from . import APP_NAME, spec
+from .about import show_about
 from .settings import Settings, clean
 from .themecolours import theme_colour
 
@@ -86,7 +87,7 @@ class SettingsWindow(QDialog):
     def __init__(self, settings: Settings, icon: QIcon | None = None) -> None:
         super().__init__()
         self.settings = settings
-        self.setWindowTitle("Window Tab Groups: Settings")
+        self.setWindowTitle(f"{APP_NAME}: Settings")
         if icon:
             self.setWindowIcon(icon)
         self.setMinimumWidth(560)
@@ -104,6 +105,8 @@ class SettingsWindow(QDialog):
         B = QDialogButtonBox.StandardButton
         self.buttons = QDialogButtonBox(B.Ok | B.Apply | B.Cancel | B.RestoreDefaults)
         root.addWidget(self.buttons)
+        about = self.buttons.addButton("About", QDialogButtonBox.ButtonRole.HelpRole)
+        about.clicked.connect(lambda: show_about(self, self.windowIcon()))
         self.buttons.button(B.Ok).clicked.connect(self._ok)
         self.buttons.button(B.Apply).clicked.connect(self._apply)
         self.buttons.button(B.Cancel).clicked.connect(self._cancel)

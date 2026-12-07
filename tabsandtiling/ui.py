@@ -17,14 +17,15 @@ from PySide6.QtDBus import QDBusConnection, QDBusInterface
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QGuiApplication, QIcon, QPainter, QPainterPath, QPen, QPolygonF
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon, QWidget
 
+from . import APP_NAME, __version__
 from .controller import Controller
 from .kwinrc import kwinrc_path, read_settings
 from .settings import Settings
 from .style import Style, parse_style
 from .themecolours import theme_colour
 
-SERVICE = "org.kwintabgroups.App"
-IFACE = "org.kwintabgroups.App"
+SERVICE = "org.tabsandtiling.App"
+IFACE = "org.tabsandtiling.App"
 DETACH_PAD = 14  # how far outside the bar the pointer must go to release a tab
 MOVE_SLOP = 4
 MARKER_W = 24      # width of the "…" cell shown where tabs are hidden
@@ -32,13 +33,13 @@ WHEEL_STEP = 60    # pixels scrolled per wheel notch
 
 
 class BarWindow(QWidget):
-    """One tab bar per group. Title `tabgroups-bar:<gid>` is how the script finds it."""
+    """One tab bar per group. Title `tabsandtiling-bar:<gid>` is how the script finds it."""
 
     def __init__(self, gid: int, ctrl: Controller) -> None:
         super().__init__(None, Qt.Window | Qt.FramelessWindowHint | Qt.WindowDoesNotAcceptFocus)
         self.gid, self.ctrl = gid, ctrl
         self.setAttribute(Qt.WA_TranslucentBackground)      # needed for a transparent bar and for rounded corners
-        self.setWindowTitle(f"tabgroups-bar:{gid}")
+        self.setWindowTitle(f"tabsandtiling-bar:{gid}")
         self.look = Style()
         self.setFixedHeight(self.look.bar_height)
         self.resize(480, self.look.bar_height)
@@ -381,7 +382,7 @@ class OverlayWindow(QWidget):
         self.state: str | None = None   # None = nothing to paint, whatever the size
         self.look = Style()
         self.setAttribute(Qt.WA_TranslucentBackground)
-        self.setWindowTitle(f"tabgroups-overlay:{kind}")
+        self.setWindowTitle(f"tabsandtiling-overlay:{kind}")
         self.resize(1, 1)
 
     def set_style(self, style: Style) -> None:
@@ -533,18 +534,22 @@ class Bridge(QObject):
 
 def _app_icon() -> QIcon:
     here = os.path.dirname(os.path.abspath(__file__))
-    for p in (os.path.join(here, "..", "icons", "kwin-tabgroups.svg"),
-              os.path.expanduser("~/.local/share/icons/hicolor/scalable/apps/kwin-tabgroups.svg")):
+    for p in (os.path.join(here, "..", "icons", "tabs-and-tiling.svg"),
+              os.path.expanduser("~/.local/share/icons/hicolor/scalable/apps/tabs-and-tiling.svg")):
         if os.path.exists(p):
             return QIcon(p)
-    return QIcon.fromTheme("kwin-tabgroups", QIcon.fromTheme("view-group", QIcon.fromTheme("window")))
+    return QIcon.fromTheme("tabs-and-tiling", QIcon.fromTheme("view-group", QIcon.fromTheme("window")))
 
 
 def main() -> int:
+    if "--version" in sys.argv:
+        print(f"{APP_NAME} {__version__}")
+        return 0
     want_settings = "--settings" in sys.argv
     app = QApplication(sys.argv[:1])
-    QGuiApplication.setDesktopFileName("kwin-tabgroups")  # becomes the Wayland app_id
-    app.setApplicationName("kwin-tabgroups")
+    QGuiApplication.setDesktopFileName("tabs-and-tiling")  # becomes the Wayland app_id
+    app.setApplicationName("tabs-and-tiling")
+    app.setApplicationVersion(__version__)
     app.setQuitOnLastWindowClosed(False)
 
     bus = QDBusConnection.sessionBus()
@@ -552,9 +557,10 @@ def main() -> int:
         if want_settings:   # already running: ask it to open its settings window
             QDBusInterface(SERVICE, "/App", "", bus).call("ShowSettings")
             return 0
-        print("kwin-tabgroups is already running", file=sys.stderr)
+        print(f"{APP_NAME} is already running", file=sys.stderr)
         return 1
 
+    from .about import show_about
     from .settings_window import SettingsWindow
 
     settings = Settings()
@@ -598,9 +604,10 @@ def main() -> int:
         menu.addSeparator()
         menu.addAction("Dissolve all groups", ctrl.ui_dissolve_all)
         menu.addSeparator()
+        menu.addAction("About…", lambda: show_about(None, icon))
         menu.addAction("Quit", quit_now)
         tray.setContextMenu(menu)
-        tray.setToolTip("Window tab groups")
+        tray.setToolTip(APP_NAME)
         tray.activated.connect(lambda r: win.present() if r == QSystemTrayIcon.ActivationReason.Trigger else None)
         tray.show()
 

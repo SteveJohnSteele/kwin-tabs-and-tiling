@@ -6,7 +6,7 @@ const { win, add, rect, id, poll } = m;
 const K1 = add(win("k1",[100,100,400,300],{cls:"konsole"})); const K2 = add(win("k2",[200,200,400,300],{cls:"konsole"})); const X=add(win("other",[1,1,10,10],{cls:"firefox"}));
 m.load();
 poll([{c:"group", gid:1, members:[id(K1), id(K2)], active:id(K2), rectFrom:id(K1)}]);
-const bar = add(win("tabgroups-bar:1",[0,0,480,30],{cls:"kwin-tabgroups"}));
+const bar = add(win("tabsandtiling-bar:1",[0,0,480,30],{cls:"tabs-and-tiling"}));
 const snap=()=>[K1,K2,X,bar].map(w=>rect(w).join(":")).join(" | ");
 const s0 = snap();
 // The app answers the "added" event straight away with the join command: the window never gets a tile.

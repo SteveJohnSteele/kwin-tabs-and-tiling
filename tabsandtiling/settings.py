@@ -1,4 +1,4 @@
-"""The app's own settings, kept in ~/.config/kwin-tabgroups/settings.json. Qt free, so testable.
+"""The app's own settings, kept in ~/.config/tabs-and-tiling/settings.json. Qt free, so testable.
 
 The app is the one place settings live. It passes them to the KWin script over the existing
 D-Bus link (`as_strings`), exactly as it used to pass the values it read from kwinrc, so the
@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import tempfile
 
 from . import spec
@@ -18,7 +19,25 @@ _HEX = re.compile(r"^#?([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$")
 
 def settings_path() -> str:
     base = os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
+    return os.path.join(base, "tabs-and-tiling", "settings.json")
+
+
+def legacy_settings_path() -> str:
+    """Where versions before 0.7.0 kept the file."""
+    base = os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
     return os.path.join(base, "kwin-tabgroups", "settings.json")
+
+
+def _bring_over_legacy(path: str) -> None:
+    """First start after the rename: copy the old settings file across once."""
+    old = legacy_settings_path()
+    if os.path.exists(path) or not os.path.exists(old):
+        return
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        shutil.copyfile(old, path)
+    except OSError:
+        pass
 
 
 def _to_bool(v, default: bool) -> bool:
@@ -58,7 +77,10 @@ def clean(key: str, value):
 
 class Settings:
     def __init__(self, path: str | None = None) -> None:
-        self.path = path or settings_path()
+        if path is None:
+            path = settings_path()
+            _bring_over_legacy(path)
+        self.path = path
         self.values: dict = spec.defaults()
         self.existed = False
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.0 (2026-12-06)
+- The app is now called "Tabs and Tiling", and every internal name matches: command `tabs-and-tiling`, Python package `tabsandtiling`, desktop entry and icon `tabs-and-tiling`, app folder `~/.local/share/tabs-and-tiling`, settings `~/.config/tabs-and-tiling/settings.json`, D-Bus name `org.tabsandtiling.App`, KWin script id `tabsandtiling`.
+- Upgrading is automatic: the installer stops and removes the old copy (command, menu entry, autostart, KWin script, app folder) and the app copies your old settings file across on its first start; the old one stays as a backup.
+- New About window (tray menu and a button in Settings) showing the version; `tabs-and-tiling --version` prints it.
+- The installer refreshes the icon and menu caches fully so the menu shows the new icon and name.
+- KWin script metadata licence corrected to MIT.
+
 ## 0.6.0 (2026-12-05)
 - Scrolling tab bar: with many tabs they shrink to a minimum width (setting "Narrowest tab", default 120 px) and then the bar scrolls with the mouse wheel. A "…" cell at an end shows where tabs are hidden, and the active tab is kept in view.
 

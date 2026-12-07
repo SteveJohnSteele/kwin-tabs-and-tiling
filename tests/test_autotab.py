@@ -3,8 +3,8 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-from tabgroups.controller import Controller  # noqa: E402
-from tabgroups.rules import Rules, to_list  # noqa: E402
+from tabsandtiling.controller import Controller  # noqa: E402
+from tabsandtiling.rules import Rules, to_list  # noqa: E402
 
 
 def ctrl(auto="qbittorrent", skip="", auto_title="", skip_title=""):

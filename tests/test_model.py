@@ -3,8 +3,8 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-from tabgroups.controller import Controller  # noqa: E402
-from tabgroups.model import Model  # noqa: E402
+from tabsandtiling.controller import Controller  # noqa: E402
+from tabsandtiling.model import Model  # noqa: E402
 
 
 def wins(*ids):
@@ -138,7 +138,7 @@ class SettingsRelayTests(unittest.TestCase):
 
     def test_read_settings_from_kwinrc(self):
         import tempfile
-        from tabgroups.kwinrc import read_settings
+        from tabsandtiling.kwinrc import read_settings
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "kwinrc")
             with open(path, "w") as f:
@@ -151,11 +151,11 @@ class SettingsRelayTests(unittest.TestCase):
 
 class StyleTests(unittest.TestCase):
     def test_defaults_when_keys_missing(self):
-        from tabgroups.style import Style, parse_style
+        from tabsandtiling.style import Style, parse_style
         self.assertEqual(parse_style({}), Style())
 
     def test_values_are_clamped_and_colours_validated(self):
-        from tabgroups.style import parse_style
+        from tabsandtiling.style import parse_style
         st = parse_style({"barHeight": "500", "tabShape": "7", "boldActive": "true", "fontSize": "x",
                           "accentColor": "FF8800", "activeText": "red", "tabOverlayColor": "#AABBCC",
                           "showIcons": "false", "overlayOpacity": "1"})

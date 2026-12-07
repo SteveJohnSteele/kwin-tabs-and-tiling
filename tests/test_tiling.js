@@ -12,8 +12,8 @@ const A = add(win("A", [100, 100, 400, 300]));
 const B = add(win("B", [200, 200, 400, 300]));
 const C = add(win("C", [300, 300, 400, 300]));
 m.load();
-const ovTab = add(win("tabgroups-overlay:tab", [0, 0, 1, 1], { cls: "kwin-tabgroups" }));
-const ovTile = add(win("tabgroups-overlay:tile", [0, 0, 1, 1], { cls: "kwin-tabgroups" }));
+const ovTab = add(win("tabsandtiling-overlay:tab", [0, 0, 1, 1], { cls: "tabs-and-tiling" }));
+const ovTile = add(win("tabsandtiling-overlay:tile", [0, 0, 1, 1], { cls: "tabs-and-tiling" }));
 const hidden = () => { eq(ovTab, [0, 0, 1, 1], "tab overlay hidden"); eq(ovTile, [0, 0, 1, 1], "tile overlay hidden"); };
 assert.ok(!("Tab Groups: Group on next drag" in m.shortcuts), "no modifier-style shortcut any more");
 
@@ -61,7 +61,7 @@ eq(A, [8, 8, 948, 1064], "A grows into the freed tile");
 eq(C, [964, 38, 948, 1034], "active member sits under the bar strip in the group's tile");
 eq(B, [964, 38, 948, 1034]);
 assert.strictEqual(B.minimized, true);
-const bar = add(win("tabgroups-bar:1", [0, 0, 480, 30], { cls: "kwin-tabgroups" }));
+const bar = add(win("tabsandtiling-bar:1", [0, 0, 480, 30], { cls: "tabs-and-tiling" }));
 eq(bar, [964, 8, 948, 30], "bar placed on top of the tile");
 
 // 7. dissolving the group: members share the group's old tile
@@ -260,8 +260,8 @@ assert.deepStrictEqual(rect(F), tiledRect, "the settings poll does not undo the 
   const a = r.add(r.win("A", [100, 100, 400, 300])), b = r.add(r.win("B", [200, 200, 400, 300]));
   r.load();
   eq(a, [10, 40, 945, 1040]); eq(b, [955, 40, 945, 1040], "margins differ per side");
-  const o = r.add(r.win("tabgroups-overlay:tab", [0, 0, 1, 1], { cls: "kwin-tabgroups" }));
-  r.add(r.win("tabgroups-overlay:tile", [0, 0, 1, 1], { cls: "kwin-tabgroups" }));
+  const o = r.add(r.win("tabsandtiling-overlay:tab", [0, 0, 1, 1], { cls: "tabs-and-tiling" }));
+  r.add(r.win("tabsandtiling-overlay:tile", [0, 0, 1, 1], { cls: "tabs-and-tiling" }));
   const c = r.add(r.win("C", [1000, 500, 200, 200], { cls: "Dolphin" }));   // not tiled? make it free by config below
   r.poll([{ c: "config", values: { marginTop: "40", marginBottom: "0", marginLeft: "10", marginRight: "20", gap: "0",
                                     ignoreClass: "dolphin" } }]);
@@ -275,12 +275,12 @@ assert.deepStrictEqual(rect(F), tiledRect, "the settings poll does not undo the 
   const r = createMock({});
   const a = r.add(r.win("A", [100, 100, 400, 300])), b = r.add(r.win("B", [200, 200, 400, 300]));
   r.load();
-  r.add(r.win("tabgroups-bar:1", [0, 0, 480, 30], { cls: "kwin-tabgroups" }));
+  r.add(r.win("tabsandtiling-bar:1", [0, 0, 480, 30], { cls: "tabs-and-tiling" }));
   r.poll([{ c: "group", gid: 1, members: [r.id(a), r.id(b)], active: r.id(b), rect: [8, 8, 1904, 1064] }]);
   eq(b, [8, 38, 1904, 1034], "bar height 30");
   r.poll([{ c: "config", values: { barHeight: "44" } }]);
   eq(b, [8, 52, 1904, 1020], "bar height setting resizes the group's content area");
-  const bar = r.list.find((w) => w.caption === "tabgroups-bar:1");
+  const bar = r.list.find((w) => w.caption === "tabsandtiling-bar:1");
   eq(bar, [8, 8, 1904, 44], "and the bar strip");
 }
 
@@ -301,7 +301,7 @@ assert.deepStrictEqual(rect(F), tiledRect, "the settings poll does not undo the 
   const r = createMock({});
   const a = r.add(r.win("A", [100, 100, 400, 300])), b = r.add(r.win("B", [200, 200, 400, 300])), h = r.add(r.win("H", [300, 300, 400, 300]));
   r.load();
-  const bar = r.add(r.win("tabgroups-bar:1", [0, 0, 480, 30], { cls: "kwin-tabgroups" }));
+  const bar = r.add(r.win("tabsandtiling-bar:1", [0, 0, 480, 30], { cls: "tabs-and-tiling" }));
   r.poll([{ c: "group", gid: 1, members: [r.id(a), r.id(b)], active: r.id(b), rect: [8, 8, 948, 528] }]);
   eq(b, [8, 38, 948, 1034]); assert.strictEqual(a.minimized, true);
   b.minimized = true;                                        // the user minimises the group's window

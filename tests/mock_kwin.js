@@ -81,7 +81,7 @@ assert.deepStrictEqual(rect(A), [100, 130, 800, 570], "active content sits below
 assert.deepStrictEqual(rect(B), [100, 130, 800, 570]);
 assert.strictEqual(B.minimized, true, "inactive member hidden");
 assert.strictEqual(A.minimized, false);
-const bar1 = add(win("tabgroups-bar:1", [0, 0, 480, 30], { cls: "kwin-tabgroups" }));
+const bar1 = add(win("tabsandtiling-bar:1", [0, 0, 480, 30], { cls: "tabs-and-tiling" }));
 assert.deepStrictEqual(rect(bar1), [100, 100, 800, 30], "bar placed over the group");
 assert.strictEqual(bar1.skipTaskbar, true);
 
@@ -101,7 +101,7 @@ workspace.windowActivated.emit(bar1);
 assert.strictEqual(workspace.activeWindow, B);
 
 // 6. title-bar drag of a free window C over free window D: overlay after dwell, drop reports target
-const overlay = add(win("tabgroups-overlay:tab", [0, 0, 1, 1], { cls: "kwin-tabgroups" }));
+const overlay = add(win("tabsandtiling-overlay:tab", [0, 0, 1, 1], { cls: "tabs-and-tiling" }));
 const tick = timers.find((x) => x.interval === 25);
 C.move = true; C.interactiveMoveResizeStarted.emit();
 workspace.cursorPos = { x: 1200, y: 300 };         // over D's body (C is excluded as the dragged window)
@@ -131,7 +131,7 @@ assert.strictEqual(last("dragEnd").target, null, "fly-over is not a drop");
 
 // 8. tab drag: group C+D, then pull D's tab out and onto group 1's bar
 poll([{ c: "group", gid: 2, members: [id(D), id(C)], active: id(C), rect: [1000, 100, 600, 500] }]);
-const bar2 = add(win("tabgroups-bar:2", [0, 0, 480, 30], { cls: "kwin-tabgroups" }));
+const bar2 = add(win("tabsandtiling-bar:2", [0, 0, 480, 30], { cls: "tabs-and-tiling" }));
 poll([{ c: "group", gid: 2, members: [id(D), id(C)], active: id(C) }]);
 // pull C (active in group 2) out: app dissolves group 2 and tells script to follow
 poll([{ c: "ungroup", gid: 2, gone: [id(C)] }, { c: "follow", id: id(C), mode: "tab", origin: 2 }]);

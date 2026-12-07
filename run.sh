@@ -11,4 +11,4 @@ if ! .venv/bin/python -c "import PySide6.QtWidgets, PySide6.QtDBus" 2>/dev/null;
     echo "Installing PySide6 into .venv (first run only) ..."
     .venv/bin/pip install PySide6-Essentials
 fi
-exec .venv/bin/python -m tabgroups "$@"
+exec .venv/bin/python -m tabsandtiling "$@"

@@ -35,7 +35,8 @@ def read_settings(path: str) -> dict:
             for raw in f:
                 line = raw.rstrip("\r\n")
                 if line.startswith("[") and line.endswith("]"):
-                    mine = "kwintabgroups" in line.lower()
+                    low = line.lower()
+                    mine = "kwintabgroups" in low or "tabsandtiling" in low
                     continue
                 if mine and "=" in line and not line.lstrip().startswith("#"):
                     key, _, val = line.partition("=")

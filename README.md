@@ -1,4 +1,4 @@
-# kwin-tabgroups
+# Tabs and Tiling
 
 Window **tab groups** and **tiling** for KDE Plasma 6 on Wayland (Kubuntu and friends).
 
@@ -9,7 +9,7 @@ Window **tab groups** and **tiling** for KDE Plasma 6 on Wayland (Kubuntu and fr
 - One program does both, so grouping and tiling never fight each other. **Turn Polonium off.**
 - All settings, including tab style and colours, live in the app's own settings window (tray icon).
 
-> Status: version 0.6.0. Works on the author's Kubuntu / Plasma 6 / Wayland machine. Multi-monitor is untested
+> Status: version 0.7.0. Works on the author's Kubuntu / Plasma 6 / Wayland machine. Multi-monitor is untested
 > and virtual desktops are lightly tested. Bug reports are welcome. See `CHANGELOG.md`; the story of why this is a
 > Python app plus a small KWin script is in `docs/KWIN-ONLY-EXPERIMENTS.md`.
 
@@ -24,9 +24,12 @@ cd kwin-tabs-and-tiling
 ./install.sh                  # or ./install.sh --no-autostart
 ```
 
-The installer copies the app to `~/.local/share/kwin-tabgroups` (with its own PySide6 environment),
+The installer copies the app to `~/.local/share/tabs-and-tiling` (with its own PySide6 environment),
 installs and enables the KWin script, switches Polonium off, adds a menu entry and a login
 autostart entry, and starts the app. Re-run it to upgrade. `./uninstall.sh` removes everything.
+
+Upgrading from a version before 0.7.0 (when the app was still called kwin-tabgroups) is automatic: the installer
+removes the old copy and the app copies your old settings across on its first start.
 
 ## Use
 
@@ -36,18 +39,18 @@ autostart entry, and starts the app. Re-run it to upgrade. `./uninstall.sh` remo
 - **Reorder tabs:** drag inside the bar. **Minimise** a group's window to minimise the whole group.
 - **Shortcuts** (rebindable in System Settings, Shortcuts): `Meta+Shift+T` toggles tiling,
   `Meta+Shift+F` floats or re-tiles the active window or group.
-- **Settings:** tray icon (left click), the app menu entry "Window Tab Groups", or `kwin-tabgroups --settings`:
+- **Settings:** tray icon (left click), the app menu entry "Tabs and Tiling", or `tabs-and-tiling --settings`:
   tiling, rules, drag behaviour, tab bar style, colours.
-- **Tray icon:** settings, dissolve all groups, quit. Quit and uninstall first hand every hidden tab window back.
+- **Tray icon:** settings, dissolve all groups, about (shows the version), quit. Quit and uninstall first hand every hidden tab window back.
 - **Auto tab:** see below.
 
 ## Troubleshooting
 
-- Logs: `journalctl --user -b | grep -i tabgroups` (script) and `~/.local/share/kwin-tabgroups/app.log` (app).
+- Logs: `journalctl --user -b | grep -i tabsandtiling` (script) and `~/.local/share/tabs-and-tiling/app.log` (app).
 - Settings are saved by the app and sent to the KWin script at once. Old settings from the KWin settings
   page (0.4.x) are imported the first time.
 - Still tiling after you removed it? KWin keeps loaded scripts in memory:
-  `qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.unloadScript kwintabgroups`, or log out and in.
+  `qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.unloadScript tabsandtiling`, or log out and in.
 - If the app is killed, the script releases all groups after 3 s. Hidden members stay minimised; restore them from the taskbar. A normal Quit, the installer and the uninstaller avoid this.
 - KWin's own screen-edge tiling and Polonium both fight this tool over window placement; keep Polonium off.
 
@@ -87,10 +90,10 @@ autostart entry, and starts the app. Re-run it to upgrade. `./uninstall.sh` remo
                   D-Bus service                  └ keeps bars glued to windows locally
 ```
 
-One D-Bus method, `org.kwintabgroups.App.Event(json) -> json`. The script calls it for every
+One D-Bus method, `org.tabsandtiling.App.Event(json) -> json`. The script calls it for every
 event and polls every 50 ms to collect commands the app wants to send on its own (tab clicks etc.).
 Tab bars and the drop indicator are normal frameless Qt windows; since Wayland clients cannot
-position themselves, the script finds them by title (`tabgroups-bar:<id>`, `tabgroups-overlay`)
+position themselves, the script finds them by title (`tabsandtiling-bar:<id>`, `tabsandtiling-overlay`)
 and places them.
 
 A group occupies one rectangle: a bar strip (30 px by default) with the active window directly below it. Hidden
@@ -170,11 +173,12 @@ The layout rules are copied from Polonium's binary tree engine (`src/engine/layo
   (`#3daee9`); empty means the theme's colour.
 
 **Settings live in the app.** Open them from the tray icon (left click), the tray menu, the app menu
-entry "Window Tab Groups", or `kwin-tabgroups --settings`. They are saved in
-`~/.config/kwin-tabgroups/settings.json`; the app applies them at once and relays them to the KWin
+entry "Tabs and Tiling", or `tabs-and-tiling --settings`. They are saved in
+`~/.config/tabs-and-tiling/settings.json`; the app applies them at once and relays them to the KWin
 script. On first start after upgrading, values from the old KWin settings page (`kwinrc`, group
-`Script-kwintabgroups`) are imported once. The table of settings is `tabgroups/spec.py`; keys must
-match `main.js` and `tabgroups/style.py` (a test checks this).
+`Script-kwintabgroups`) are imported once, and a settings file from before 0.7.0 (`~/.config/kwin-tabgroups`) is
+copied across once. The table of settings is `tabsandtiling/spec.py`; keys must
+match `main.js` and `tabsandtiling/style.py` (a test checks this).
 
 
 ## Auto tab
