@@ -27,6 +27,7 @@ var POLL_MS = 50;
 var TICK_MS = 25;            // drag session update rate
 var CONFIG_MS = 2000;        // how often settings are re-read (KWin does not notify scripts)
 var DEAD_APP_MS = 3000;      // no reply from the app for this long => release all groups
+var SCREENS_SETTLE_MS = 1500; // wait after a monitor change before laying everything out again
 var OWN = "tabs-and-tiling";
 var DEFAULT_IGNORE_CLASS = "krunner,plasmashell,spectacle,org.kde.polkit-kde-authentication-agent-1";
 var AREA = (typeof KWin !== "undefined" && KWin && KWin.PlacementArea !== undefined) ? KWin.PlacementArea : 0;
@@ -287,13 +288,29 @@ function outputAt(pt, fallback) {
 }
 function treeFor(output, desktop) {
     var key = String(output ? output.name : "") + "|" + String(desktop ? desktop.id : "");
-    if (!trees[key]) trees[key] = { key: key, output: output, desktop: desktop, root: null };
-    return trees[key];
+    var tree = trees[key];
+    if (!tree) return (trees[key] = { key: key, outputName: String(output ? output.name : ""), output: output, desktop: desktop, root: null });
+    // A monitor that sleeps or is unplugged comes back under the same name as a new object.
+    if (output) tree.output = output;
+    if (desktop) tree.desktop = desktop;
+    return tree;
 }
+// The connected output a layout belongs to, or null while its monitor is gone. A stored output
+// object dies with its monitor, so it is looked up again by name.
+function liveOutput(tree) {
+    var l = workspace.screens;
+    if (!l || l.length === undefined) return tree.output;        // no list in this KWin build
+    for (var i = 0; i < l.length; i++) if (l[i] && String(l[i].name) === tree.outputName) return l[i];
+    return null;
+}
+// The work area of a layout's screen, or null when it has none (monitor gone): never a guess.
 function areaOf(tree) {
-    var r = null;
-    try { r = workspace.clientArea(AREA, tree.output, tree.desktop); } catch (e) { r = null; }
-    if (!r || !(r.width > 0)) r = (tree.output && tree.output.geometry) || { x: 0, y: 0, width: 1920, height: 1080 };
+    var out = liveOutput(tree), r = null;
+    if (!out) return null;
+    tree.output = out;
+    try { r = workspace.clientArea(AREA, out, tree.desktop); } catch (e) { log("no work area for", tree.key + ":", e); }
+    if (!r || !(r.width > 0)) r = out.geometry;
+    if (!r || !(r.width > 0)) return null;
     return { x: r.x, y: r.y, w: r.width, h: r.height };
 }
 
@@ -396,7 +413,9 @@ function placeUnit(unit, r) {
 function retile(tree) {
     if (!tree || !tree.root) return;
     try {
-        layoutNode(tree.root, inset(areaOf(tree)), 0);
+        var area = areaOf(tree);
+        if (!area) return;                      // laid out again when the monitor is back
+        layoutNode(tree.root, inset(area), 0);
         eachLeaf(tree.root, function (l) { placeUnit(l.unit, l.rect); });
     } catch (e) { log("retile failed:", e); }
 }
@@ -608,7 +627,9 @@ function cloneNode(n, parent) {
 }
 // Where the dragged unit would land if dropped now: the same steps run on a copy of the tree.
 function previewDrop(tree, s, targetUnit, rightHalf, bottomHalf) {
-    var copy = { root: cloneNode(tree.root, null), output: tree.output, desktop: tree.desktop };
+    var area = areaOf(tree);
+    if (!area) return null;
+    var copy = { root: cloneNode(tree.root, null) };
     if (unitTree[s.unit] === tree) {
         var mine = findLeaf(copy.root, s.unit);
         if (mine) removeLeaf(copy, mine);
@@ -617,7 +638,7 @@ function previewDrop(tree, s, targetUnit, rightHalf, bottomHalf) {
     if (!target) return null;
     var leaf = { unit: s.unit, parent: null, rect: null };
     splitLeaf(copy, target, leaf, !dropSecond(depthOf(target), rightHalf, bottomHalf));
-    layoutNode(copy.root, inset(areaOf(copy)), 0);
+    layoutNode(copy.root, inset(area), 0);
     return leaf.rect ? copyRect(leaf.rect) : null;
 }
 
@@ -679,7 +700,17 @@ function reconcileTiling() {
         if (!w || !tileable(w)) tilingRemoveUnit(u);
     });
     workspace.windowList().forEach(function (w) { tilingAddWin(w); });
-    Object.keys(trees).forEach(function (k) { retile(trees[k]); });
+    retileAll();
+}
+
+// A monitor was connected, removed, resized or rescaled. Panels return a moment after their
+// monitor and shrink the work area, so the layouts are applied once more after they settle.
+function retileAll() { Object.keys(trees).forEach(function (k) { retile(trees[k]); }); }
+var screensPending = false;
+function onScreensChanged() {
+    if (screensPending) return;
+    screensPending = true;
+    later(SCREENS_SETTLE_MS, function () { screensPending = false; retileAll(); });
 }
 
 function toggleTiling() {
@@ -1207,6 +1238,8 @@ function track(w) {
 }
 
 workspace.windowAdded.connect(track);
+if (workspace.screensChanged) workspace.screensChanged.connect(onScreensChanged);
+if (workspace.virtualScreenGeometryChanged) workspace.virtualScreenGeometryChanged.connect(onScreensChanged);
 if (workspace.currentDesktopChanged) workspace.currentDesktopChanged.connect(onArriveAtDesktop);
 workspace.windowRemoved.connect(function (w) {
     var id = idOf(w);

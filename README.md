@@ -201,6 +201,7 @@ node tests/mock_kwin.js                   # group logic against a fake KWin
 node tests/test_tiling.js                 # tiling logic against a fake KWin
 node tests/test_autotab_tiling.js         # auto tab does not move groups
 node tests/test_desktops.js               # a group follows its tab to another desktop
+node tests/test_monitor_reconnect.js     # layouts survive a monitor that disconnects and returns
 ```
 
 `run.sh` runs the app straight from this folder (own `.venv`) for development.
